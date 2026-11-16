@@ -51,6 +51,8 @@ jobs:
       with:
         ref: ${{ inputs.ref }}
 
+    # Windows full build uses the runner's default Python (as in the original).
+    # Minimal build uses plain CMake, so it sets up Python 3.13 like the old shared file.
     - name: Use Python 3.13
       if: ${{ runner.os != 'Windows'}}
       uses: actions/setup-python@v6
