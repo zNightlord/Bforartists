@@ -75,6 +75,7 @@ class Lights : Overlay {
     ExtraInstanceData data(ob_ref.object->object_to_world(),
                            float4(res.object_wire_color(ob_ref, state).xyz(), 1.0f),
                            1.0f);
+    data.extra_.x = la.draw_line_length;
     float4 &theme_color = data.color_;
 
     /* Pack render data into object matrix. */
@@ -95,6 +96,10 @@ class Lights : Overlay {
      * For now, always use the custom distance as clip_end. */
     clip_end = la.att_dist;
     clip_start = la.clipsta;
+    if (clip_end > 0.0f && la.draw_line_length > 0.0f) {
+      /* Only shortens the drawn line, never affects the light's actual attenuation. */
+      clip_end = max_ff(clip_start, min_ff(clip_end, la.draw_line_length));
+    }
 
     call_buffers_.ground_line_buf.append(float4(matrix.location(), 0.0f), select_id);
 

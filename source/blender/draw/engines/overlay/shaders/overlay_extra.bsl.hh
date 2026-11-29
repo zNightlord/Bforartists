@@ -74,6 +74,7 @@ void vert_main([[resource_table]] const Resources &srt,
   float2 lamp_area_size = inst_data.xy;
   float lamp_clip_sta = inst_data.z;
   float lamp_clip_end = inst_data.w;
+  float lamp_draw_length = inst_data.x;
 
   float lamp_spot_cosine = inst_data.x;
   float lamp_spot_blend = inst_data.y;
@@ -105,14 +106,17 @@ void vert_main([[resource_table]] const Resources &srt,
     vpos = float3(v_in.pos.xy * lamp_spot_sine, -lamp_spot_cosine);
   }
   else if (flag_test(v_in.vclass, VCLASS_LIGHT_DIST)) {
-    /* Meh nasty mess. Select one of the 6 axes to display on. (see light_distance_z_get()) */
     int dist_axis = int(v_in.pos.z);
     float dist = v_in.pos.z - floor(v_in.pos.z) - 0.5f;
     float inv = sign(dist);
-    dist = (abs(dist) > 0.15f) ? lamp_clip_end : lamp_clip_sta;
+    float clip_end = lamp_clip_end;
+    if (lamp_draw_length > 0.0f) {
+      clip_end = min(clip_end, lamp_draw_length);
+    }
+    dist = (abs(dist) > 0.15f) ? clip_end : lamp_clip_sta;
     vofs[dist_axis] = inv * dist / length(obmat[dist_axis].xyz);
     vpos.z = 0.0f;
-    if (lamp_clip_end < 0.0f) {
+    if (lamp_clip_end < 0.0f) { /* keep the original value for the hide check */
       vpos = vofs = float3(0.0f);
     }
   }
