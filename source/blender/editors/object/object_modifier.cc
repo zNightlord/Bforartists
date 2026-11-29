@@ -4100,61 +4100,41 @@ void OBJECT_OT_grease_pencil_time_modifier_segment_move(wmOperatorType *ot)
 /** \name BFA - Open Geometry Nodes Editor Operator
  * \{ */
 
-static ModifierData *geometry_nodes_open_editor_modifier_get(bContext *C,
-                                                             wmOperator *op,
-                                                             Object *ob)
+static NodesModifierData *geometry_nodes_open_editor_modifier_get(bContext *C)
 {
-  const std::string modifier_name = RNA_string_get(op->ptr, "modifier");
-  if (!modifier_name.empty()) {
-    return BKE_modifiers_findby_name(ob, modifier_name.c_str());
-  }
-
   const PointerRNA mod_ptr = CTX_data_pointer_get_type(C, "modifier", RNA_Modifier);
-  if (mod_ptr.data && mod_ptr.owner_id == &ob->id) {
-    return static_cast<ModifierData *>(mod_ptr.data);
+  if (!mod_ptr.data || !mod_ptr.owner_id || GS(mod_ptr.owner_id->name) != ID_OB) {
+    return nullptr;
   }
-  return nullptr;
+  ModifierData *md = static_cast<ModifierData *>(mod_ptr.data);
+  if (md->type != eModifierType_Nodes) {
+    return nullptr;
+  }
+  return reinterpret_cast<NodesModifierData *>(md);
 }
 
 static wmOperatorStatus geometry_nodes_open_editor_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  if (!ob) {
+  NodesModifierData *nmd = geometry_nodes_open_editor_modifier_get(C);
+  if (!nmd) {
     return OPERATOR_CANCELLED;
   }
-
-  ModifierData *md = geometry_nodes_open_editor_modifier_get(C, op, ob);
-  if (!md || md->type != eModifierType_Nodes) {
-    return OPERATOR_CANCELLED;
-  }
-
-  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+  ID *owner = CTX_data_pointer_get_type(C, "modifier", RNA_Modifier).owner_id;
 
   const bool result = ED_node_tree_open_temp(C,
                                              op->reports,
                                              nmd->node_group,
-                                             &ob->id,
+                                             owner,
                                              "Geometry Nodes Editor",
                                              NC_OBJECT | ND_MODIFIER | ND_NODES,
-                                             0); // for SNODE_GEOMETRY_MODIFIER
+                                             SNODE_GEOMETRY_MODIFIER);
   return result ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
 static bool geometry_nodes_open_editor_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
-  if (!ob) {
-    return false;
-  }
-  for (ModifierData &md : ob->modifiers) {
-    if (md.type == eModifierType_Nodes) {
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-      if (nmd->node_group && !ID_MISSING(nmd->node_group)) {
-        return true;
-      }
-    }
-  }
-  return false;
+  const NodesModifierData *nmd = geometry_nodes_open_editor_modifier_get(C);
+  return nmd && nmd->node_group && !ID_MISSING(nmd->node_group);
 }
 
 void OBJECT_OT_geometry_nodes_open_editor(wmOperatorType *ot)
@@ -4167,14 +4147,7 @@ void OBJECT_OT_geometry_nodes_open_editor(wmOperatorType *ot)
   ot->poll = geometry_nodes_open_editor_poll;
 
   ot->flag = OPTYPE_REGISTER;
-
-  /* BFA - hidden property so the UI button knows which modifier to target */
-  ot->prop = RNA_def_string(
-      ot->srna, "modifier", nullptr, MAX_NAME, "Modifier", "Name of the modifier to edit");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN);
 }
-
-/** \} */
 
 /** \} */
 
