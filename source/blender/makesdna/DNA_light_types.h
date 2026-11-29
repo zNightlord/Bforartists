@@ -163,6 +163,7 @@ struct Light {
   float shadow_jitter_overblur = 10.0f;
 
   float draw_line_length = 0.0f; /* 0 = no limit (legacy behavior). */
+  char _pad_line[4];
 
   /* Preview */
   struct PreviewImage *preview = nullptr;
