@@ -8,13 +8,13 @@
 
 #define DNA_DEPRECATED_ALLOW
 
-#define DNA_GENFILE_VERSIONING_MACROS
+#define DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "DNA_ID.h"
 #include "DNA_brush_types.h"
 #include "DNA_genfile.h"
 #include "DNA_mesh_types.h"
-#undef DNA_GENFILE_VERSIONING_MACROS
+#undef DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "BLI_listbase.hh"
 #include "BLI_sys_types.hh"
@@ -116,15 +116,14 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
   /* Weight color on bones should be for deform bones only here. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 6)) {
     if (!DNA_struct_member_exists(fd->filesdna, "Bone", "float", "weight_color")) {
-      for (bArmature *arm = bmain->armatures.first(); arm;
-           arm = arm->id.next)
+      for (bArmature &arm : bmain->armatures)
       {
-        for (EditBone &bone : *arm->edbo) {
+        for (EditBone &bone : *arm.edbo) {
           if (bone && (bone->flag & BONE_NO_DEFORM)) {
             continue;
           }
 
-          ED_armature_ebone_weight_color_set(arm->edbo, &bone);
+          ED_armature_ebone_weight_color_set(arm.edbo, &bone);
         }
       }
     }
