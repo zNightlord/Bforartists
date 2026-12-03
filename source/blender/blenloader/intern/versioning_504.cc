@@ -8,16 +8,23 @@
 
 #define DNA_DEPRECATED_ALLOW
 
+#define DNA_GENFILE_VERSIONING_MACROS
+
 #include "DNA_ID.h"
 #include "DNA_brush_types.h"
+#include "DNA_genfile.h"
 #include "DNA_mesh_types.h"
+#undef DNA_GENFILE_VERSIONING_MACROS
 
 #include "BLI_listbase.hh"
 #include "BLI_sys_types.hh"
 
+#include "BKE_armature.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
+
+#include "ED_armature.hh"
 
 #include "readfile.hh"
 
@@ -29,7 +36,7 @@ namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
 
-void do_versions_after_linking_504(FileData *fd, Main * /*bmain*/)
+void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
 {
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
@@ -39,7 +46,7 @@ void do_versions_after_linking_504(FileData *fd, Main * /*bmain*/)
    */
 }
 
-void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
+void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
 {
   /* Disable "Set Background Value" input to keep old behavior of Deactivate Voxels node. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 1)) {
