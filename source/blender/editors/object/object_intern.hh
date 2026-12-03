@@ -288,6 +288,7 @@ void CONSTRAINT_OT_objectsolver_clear_inverse(wmOperatorType *ot);
 void CONSTRAINT_OT_followpath_path_animate(wmOperatorType *ot);
 
 /* object_vgroup.cc */
+bool object_defgroup_move(Object *ob, int from_index, int to_index);
 
 void OBJECT_OT_vertex_group_add(wmOperatorType *ot);
 void OBJECT_OT_vertex_group_remove(wmOperatorType *ot);

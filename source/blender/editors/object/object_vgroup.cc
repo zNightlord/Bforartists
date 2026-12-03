@@ -2349,16 +2349,25 @@ cleanup:
 #undef VGROUP_MIRR_OP
 }
 
-static void vgroup_delete_active(Object *ob)
+static void vgroup_delete_selected(Object *ob)
 {
   const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
-  bDeformGroup *dg = static_cast<bDeformGroup *>(
-      BLI_findlink(defbase, BKE_object_defgroup_active_index_get(ob) - 1));
-  if (!dg) {
-    return;
+  blender::Vector<bDeformGroup *> to_remove;
+  for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg; dg = dg->next) {
+    if (dg->flag & DG_SEL) {
+      to_remove.append(dg);
+    }
   }
-
-  BKE_object_defgroup_remove(ob, dg);
+  if (to_remove.is_empty()) {
+    bDeformGroup *active_dg = static_cast<bDeformGroup *>(
+        BLI_findlink(defbase, BKE_object_defgroup_active_index_get(ob) - 1));
+    if (active_dg) {
+      to_remove.append(active_dg);
+    }
+  }
+  for (bDeformGroup *dg : to_remove) {
+    BKE_object_defgroup_remove(ob, dg);
+  }
 }
 
 /* only in editmode */
@@ -2728,7 +2737,7 @@ static wmOperatorStatus vertex_group_remove_exec(bContext *C, wmOperator *op)
       BKE_object_defgroup_remove_all_ex(ob, only_unlocked);
     }
     else {
-      vgroup_delete_active(ob);
+      vgroup_delete_selected(ob);
     }
   }
 
@@ -4080,38 +4089,50 @@ void OBJECT_OT_vertex_group_sort(wmOperatorType *ot)
 /** \name Vertex Group Move Operator
  * \{ */
 
-static wmOperatorStatus vgroup_move_exec(bContext *C, wmOperator *op)
+bool object_defgroup_move(Object *ob, int from_index, int to_index)
 {
-  Object *ob = context_object(C);
-  bDeformGroup *def;
-  char *name_array;
-  int dir = RNA_enum_get(op->ptr, "direction");
-  wmOperatorStatus ret = OPERATOR_FINISHED;
-
-  ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list_mutable(ob);
-
-  def = static_cast<bDeformGroup *>(
-      BLI_findlink(defbase, BKE_object_defgroup_active_index_get(ob) - 1));
-  if (!def) {
-    return OPERATOR_CANCELLED;
+  if (from_index == to_index) {
+    return false;
   }
 
-  name_array = vgroup_init_remap(ob);
+  ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list_mutable(ob);
+  bDeformGroup *def = static_cast<bDeformGroup *>(BLI_findlink(defbase, from_index));
+  if (!def) {
+    return false;
+  }
 
-  if (BLI_listbase_link_move(defbase, def, dir)) {
-    ret = vgroup_do_remap(ob, name_array, op);
+  char *name_array = vgroup_init_remap(ob);
+  const bool moved = BLI_listbase_link_move(defbase, def, to_index - from_index);
 
-    if (ret != OPERATOR_CANCELLED) {
-      DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_VERTEX_GROUP, ob);
-    }
+  if (moved) {
+    vgroup_do_remap(ob, name_array, nullptr);
   }
 
   if (name_array) {
     MEM_delete(name_array);
   }
 
-  return ret;
+  return moved;
+}
+
+static wmOperatorStatus vgroup_move_exec(bContext *C, wmOperator *op)
+{
+  Object *ob = context_object(C);
+  const int dir = RNA_enum_get(op->ptr, "direction");
+  const int active_index = BKE_object_defgroup_active_index_get(ob) - 1;
+
+  if (active_index < 0) {
+    return OPERATOR_CANCELLED;
+  }
+
+  if (!object_defgroup_move(ob, active_index, active_index + dir)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_VERTEX_GROUP, ob);
+
+  return OPERATOR_FINISHED;
 }
 
 void OBJECT_OT_vertex_group_move(wmOperatorType *ot)

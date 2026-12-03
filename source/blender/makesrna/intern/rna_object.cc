@@ -2369,6 +2369,7 @@ static void rna_def_vertex_group(BlenderRNA *brna)
   prop = RNA_def_property(srna, "lock_weight", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_ui_text(prop, "", "Maintain the relative weights for the group");
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", 0);
+  
   /* update data because modifiers may use #24761. */
   RNA_def_property_update(prop, NC_GEOM | ND_DATA | NA_RENAME, "rna_Object_internal_update_data");
 
