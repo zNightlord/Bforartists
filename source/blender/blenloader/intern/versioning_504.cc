@@ -29,7 +29,7 @@ namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
 
-void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
+void do_versions_after_linking_504(FileData *fd, Main * /*bmain*/)
 {
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
