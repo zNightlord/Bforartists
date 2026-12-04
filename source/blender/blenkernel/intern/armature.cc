@@ -3598,4 +3598,26 @@ void BKE_armature_foreach_bone(const bArmature &armature, const ForeachBoneFn ca
   BLI_assert(bone_index == BKE_armature_bonelist_count(&armature.bonebase));
 }
 
+/* -------------------------------------------------------------------- */
+/** \name Set default weight color multi color for edit bone
+ * \{ */
+void BKE_armature_ebone_weight_color_set(ListBaseT<EditBone> *lb, EditBone *bone)
+{
+  /* Hue uses golden angle to assign the hue between bones.
+   * Golden-angle spacing keeps neighboring bones from landing on similar hues.
+   * A bit of hack for some reason color hsv values in edit mode
+   * to pose mode needs 255 scale. */
+  int index = 0;
+  for (EditBone *ebone = lb->first(); ebone; ebone = ebone->next, index++) {
+    if (ebone == bone) {
+      break;
+    }
+  }
+  const float hue = fmodf(float(index) * 0.6180339887f, 1.0f);
+  hsv_to_rgb(
+      hue, 0.8f, 255.0f, &bone->weight_color[0], &bone->weight_color[1], &bone->weight_color[2]);
+}
+
+/** \} */
+
 }  // namespace blender

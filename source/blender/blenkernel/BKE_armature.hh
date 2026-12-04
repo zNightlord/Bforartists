@@ -175,6 +175,10 @@ using ForeachBoneFn = FunctionRef<void(int index, const Bone &bone)>;
  * Visit each bone in the armature, in depth-first order.
  */
 void BKE_armature_foreach_bone(const bArmature &armature, ForeachBoneFn callback);
+/**
+ * Set default weight color multi color for edit bone
+*/
+void BKE_armature_ebone_weight_color_set(ListBaseT<EditBone> *lb, EditBone *bone);
 
 /**
  * Calculate the axis-aligned bounds of `pchan` in object-space,

@@ -1640,7 +1640,7 @@ static wmOperatorStatus armature_generate_weight_colors_exec(bContext *C, wmOper
       continue;
     }
 
-    ED_armature_ebone_weight_color_set(arm->edbo, &ebone);
+    BKE_armature_ebone_weight_color_set(arm->edbo, &ebone);
     changed = true;
   }
 

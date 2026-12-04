@@ -123,7 +123,7 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
 
-          ED_armature_ebone_weight_color_set(arm.edbo, &bone);
+          BKE_armature_ebone_weight_color_set(arm.edbo, &bone);
         }
       }
     }
