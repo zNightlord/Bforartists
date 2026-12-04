@@ -2353,7 +2353,7 @@ static void vgroup_delete_selected(Object *ob)
 {
   const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
   blender::Vector<bDeformGroup *> to_remove;
-  for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg; dg = dg->next) {
+  for (bDeformGroup *dg = defbase->first(); dg; dg = dg->next) {
     if (dg->flag & DG_SEL) {
       to_remove.append(dg);
     }
