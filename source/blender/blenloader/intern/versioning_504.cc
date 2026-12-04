@@ -119,7 +119,7 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
       for (bArmature &arm : bmain->armatures)
       {
         for (EditBone &bone : *arm.edbo) {
-          if (bone && (bone->flag & BONE_NO_DEFORM)) {
+          if (bone && (bone.flag & BONE_NO_DEFORM)) {
             continue;
           }
 
