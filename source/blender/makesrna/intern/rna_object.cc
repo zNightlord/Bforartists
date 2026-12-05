@@ -3457,6 +3457,14 @@ static void rna_def_object(BlenderRNA *brna)
   RNA_def_property_override_clear_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Vertex Groups", "Vertex groups of the object");
   rna_def_object_vertex_groups(brna, prop);
+  
+  prop = RNA_def_property(srna, "use_vertex_group_hide_non_deform", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "defgroup_hide_non_deform", 1);
+  RNA_def_property_ui_text(prop,
+                           "Deform Groups Only",
+                           "Only list vertex groups that belong to deform bones");
+  RNA_def_property_ui_icon(prop, ICON_FILTER, 0);
+  RNA_def_property_update(prop, NC_GEOM | ND_VERTEX_GROUP, nullptr);
 
   /* empty */
   prop = RNA_def_property(srna, "empty_display_type", PROP_ENUM, PROP_NONE);

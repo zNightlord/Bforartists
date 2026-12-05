@@ -569,7 +569,7 @@ struct Object {
   /** Used for DopeSheet filtering settings (expanded/collapsed). */
   eObject_NlaFlag nlaflag = {};
 
-  char _pad1 = {};
+  char defgroup_hide_non_deform = 0;
   eObject_DuplicatorVisibilityFlag duplicator_visibility_flag = OB_DUPLI_FLAG_VIEWPORT |
                                                                 OB_DUPLI_FLAG_RENDER;
 
