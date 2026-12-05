@@ -14,7 +14,7 @@
 #include "BKE_object.hh"
 #include "BKE_object_deform.h"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_set.hh"
 #include "BLI_vector.hh"
 #include "BLT_translation.hh"
