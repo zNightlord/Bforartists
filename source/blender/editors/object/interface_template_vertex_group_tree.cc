@@ -437,4 +437,4 @@ void template_tree(ui::Layout *layout, bContext *C)
 
 /** \} */
 
-}  // namespace blender::ed::object::vertexgroup
+}  // namespace blender::ed::object::vgroup
