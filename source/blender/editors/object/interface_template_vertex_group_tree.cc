@@ -56,9 +56,9 @@ static void deform_bone_names_collect(const Object &ob, Set<StringRef> &r_deform
     if (!armob || !armob->data) {
       return;
     }
-    bArmature *arm = static_cast<bArmature *>(armob->data);
+    bArmature *arm = reinterpret_cast<bArmature *>(armob->data);
 
-    BKE_armature_foreach_bone(arm, [&](Bone *bone) {
+    BKE_armature_foreach_bone(*arm, [&](Bone *bone) {
       if ((bone->flag & BONE_NO_DEFORM) == 0) {
         r_deform.add(bone->name);
       }
@@ -121,7 +121,7 @@ class VertexGroupDragController : public ui::AbstractViewItemDragController {
     const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(drag_vg_.object);
 
     int selected_count = 0;
-    for (const bDeformGroup *dg = static_cast<const bDeformGroup *>(defbase->first); dg;
+    for (const bDeformGroup *dg = defbase->first(); dg;
          dg = dg->next)
     {
       selected_count += (dg->flag & DG_SEL) != 0;
@@ -258,7 +258,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     Object *ob = BKE_object_pose_armature_get(vg_data_.object);
     bArmature *arm = id_cast<bArmature *>(ob->data);
     if (Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
-          PointerRNA bone_ptr = RNA_pointer_create_discrete(&arm_ob->id, RNA_Bone, bone);
+          PointerRNA bone_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Bone, bone);
           sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_ICON_ONLY, std::nullopt, ICON_NONE);
         }
     }
@@ -371,7 +371,7 @@ void VertexGroupTreeView::build_tree()
   Vector<FlatItem> plain_items;
 
   int index = 0;
-  for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg;
+  for (bDeformGroup *dg = defbase->first(); dg;
        dg = dg->next, index++)
   {
     if (deform_names.contains(dg->name)) {
