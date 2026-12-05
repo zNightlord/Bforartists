@@ -8,6 +8,8 @@
 
 #include <fmt/format.h>
 
+#include "ANIM_armature_iter.hh"
+
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
 #include "BKE_deform.hh"
