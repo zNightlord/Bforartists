@@ -52,19 +52,18 @@ namespace blender::ed::object::vgroup {
  * Collect the names of all deform bones (no #BONE_NO_DEFORM) of every armature modifier
  * on the object.
  */
-static void deform_bone_names_collect(const Object &ob, Set<StringRef> &r_deform)
+static void deform_bone_names_collect(Object &ob, Set<StringRef> &r_deform)
 {
-    Object *armob = BKE_object_pose_armature_get(const_cast<Object *>(&ob));
-    if (!armob || !armob->data) {
-      return;
+  const Object *armature_ob = BKE_modifiers_is_deformed_by_armature(&ob);
+  if (armature_ob == nullptr || armature_ob->data == nullptr) {
+    return;
+  }
+  const bArmature &arm = *id_cast<bArmature *>(armature_ob->data);
+  BKE_armature_foreach_bone(arm, [&](const int /*index*/, const Bone &bone) {
+    if ((bone.flag & BONE_NO_DEFORM) == 0) {
+      r_deform.add(bone.name);
     }
-    bArmature *arm = reinterpret_cast<bArmature *>(armob->data);
-
-    blender::animrig::ANIM_armature_foreach_bone(&arm->bonebase, [&](const Bone *bone) {
-      if ((bone->flag & BONE_NO_DEFORM) == 0) {
-        r_deform.add(bone->name);
-      }
-    });
+  });
 }
 
 /** \} */
