@@ -58,7 +58,7 @@ static void deform_bone_names_collect(const Object &ob, Set<StringRef> &r_deform
     }
     bArmature *arm = reinterpret_cast<bArmature *>(armob->data);
 
-    BKE_armature_foreach_bone(*arm, [&](Bone *bone) {
+    blender::animrig::ANIM_armature_foreach_bone(&arm->bonebase, [&](const Bone *bone) {
       if ((bone->flag & BONE_NO_DEFORM) == 0) {
         r_deform.add(bone->name);
       }
@@ -130,7 +130,7 @@ class VertexGroupDragController : public ui::AbstractViewItemDragController {
     bDeformGroup **selected_groups = MEM_new_array_zeroed<bDeformGroup *>(selected_count + 1,
                                                                           "Selected Def Groups");
     selected_count = 0;
-    for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg; dg = dg->next) {
+    for (bDeformGroup *dg = defbase->first(); dg; dg = dg->next) {
       if (dg->flag & DG_SEL) {
         selected_groups[selected_count++] = dg;
       }
@@ -318,7 +318,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     /* Delegate to the operator so OPTYPE_UNDO handles undo registration
      * cleanly — pushing undo from inside the tree view redraw cycle crashes. */
     WM_operator_name_call(
-        C, "OBJECT_OT_vertex_group_remove", WM_OP_INVOKE_DEFAULT, nullptr, nullptr);
+        C, "OBJECT_OT_vertex_group_remove", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
   }
 
   void build_context_menu(bContext &C, ui::Layout &layout) const override
