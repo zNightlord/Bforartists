@@ -116,15 +116,19 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
   /* Weight color on bones should be for deform bones only here. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 6)) {
     if (!DNA_struct_member_exists(fd->filesdna, "Bone", "float", "weight_color")) {
-      for (bArmature &arm : bmain->armatures)
-      {
-        for (EditBone &bone : *arm.edbo) {
+      for (bArmature &arm : bmain->armatures) {
+        BKE_armature_foreach_bone(arm, [&](const int i, Bone &bone) {
           if (bone.flag & BONE_NO_DEFORM) {
-            continue;
+            return;
           }
-
-          BKE_armature_ebone_weight_color_set(arm.edbo, &bone);
-        }
+          const float hue = fmodf(float(i) * 0.6180339887f, 1.0f);
+          hsv_to_rgb(hue,
+                     0.85f,
+                     0.9f,
+                     &bone.weight_color[0],
+                     &bone.weight_color[1],
+                     &bone.weight_color[2]);
+        });
       }
     }
   }

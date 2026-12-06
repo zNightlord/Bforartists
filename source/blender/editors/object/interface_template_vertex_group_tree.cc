@@ -261,8 +261,9 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     if (vg_data_.is_bone) {
     Object *ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object);
     bArmature *arm = id_cast<bArmature *>(ob->data);
-    if (Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
-          PointerRNA bone_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Bone, bone);
+    const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name);
+    if (bone) {
+          PointerRNA bone_ptr = RNA_pointer_create_discrete(&arm->id, RNA_Bone, bone);
           sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_ICON_ONLY, std::nullopt, ICON_NONE);
         }
     }
