@@ -95,6 +95,8 @@ class VertexGroupTreeView : public ui::AbstractTreeView {
   VertexGroupTreeView(Object &ob) : object_(ob) {}
 
   void build_tree() override;
+
+  void build_display_options(ui::Layout &layout) override;
 };
 
 /** \} */
@@ -395,6 +397,14 @@ void VertexGroupTreeView::build_tree()
   for (const FlatItem &item : plain_items) {
     this->add_tree_item<VertexGroupItem>(&object_, item.dg, item.index, false);
   }
+}
+
+void VertexGroupTreeView::build_display_options(ui::Layout &layout)
+{
+  PointerRNA ob_ptr = RNA_pointer_create_discrete(&object_.id, RNA_Object, &object_);
+  layout.separator();
+  layout.prop(
+      &ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
 }
 
 /** \} */

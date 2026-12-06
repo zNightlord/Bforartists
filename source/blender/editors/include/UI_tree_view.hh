@@ -188,6 +188,8 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
    */
   void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) override;
 
+  virtual void build_display_options(Layout & /*layout*/) {}
+
  protected:
   virtual void build_tree() = 0;
 
