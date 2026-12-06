@@ -13,9 +13,10 @@
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
 #include "BKE_deform.hh"
+
 #include "BKE_object.hh"
 #include "BKE_object_deform.h"
-
+#include "BKE_modifier.hh"
 #include "BLI_listbase.hh"
 #include "BLI_set.hh"
 #include "BLI_vector.hh"
