@@ -246,18 +246,6 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     vg_data_.index = index;
     vg_data_.is_bone = is_bone;
   }
-  void build_from_tree(AbstractTreeView &tree_view)
-  {
-    // extends the original 
-    /* Filter button: only list vertex groups that belong to deform bones. */
-    {
-      PointerRNA ob_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
-      ui::Layout &filter_row = layout->row(true);
-      filter_row.use_property_split_set(false);
-      filter_row.prop(
-          &ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
-    }
-  }
 
   void build_row(ui::Layout &row) override
   {
