@@ -246,6 +246,18 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     vg_data_.index = index;
     vg_data_.is_bone = is_bone;
   }
+  void build_from_tree(AbstractTreeView &tree_view)
+  {
+    // extends the original 
+    /* Filter button: only list vertex groups that belong to deform bones. */
+    {
+      PointerRNA ob_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
+      ui::Layout &filter_row = layout->row(true);
+      filter_row.use_property_split_set(false);
+      filter_row.prop(
+          &ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
+    }
+  }
 
   void build_row(ui::Layout &row) override
   {
@@ -256,7 +268,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     sub.use_property_decorate_set(false);
     // I'm trying to access bone from the vertex group
     if (vg_data_.is_bone) {
-    Object *ob = BKE_object_pose_armature_get(vg_data_.object);
+    Object *ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object);
     bArmature *arm = id_cast<bArmature *>(ob->data);
     if (Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
           PointerRNA bone_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Bone, bone);
@@ -411,15 +423,6 @@ void template_tree(ui::Layout *layout, bContext *C)
 
   if (!OB_TYPE_SUPPORT_VGROUP(ob->type)) {
     return;
-  }
-
-  /* Filter button: only list vertex groups that belong to deform bones. */
-  {
-    PointerRNA ob_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
-    ui::Layout &filter_row = layout->row(true);
-    filter_row.use_property_split_set(false);
-    filter_row.prop(
-        &ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
   }
 
   ui::Block *block = layout->block();

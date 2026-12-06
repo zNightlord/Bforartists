@@ -1167,6 +1167,37 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
         return *tree_view.invert_sort_type_ != TreeViewSortOrder::None;
       });
       button_flag_disable(but, BUT_UNDO);
+
+      if (VertexGroupTreeView *vg_tree_view = dynamic_cast<VertexGroupTreeView *>(&tree_view)) {
+        if (vg_tree_view->object) {
+          filter_layout.separator();
+          but = uiDefIconBut(block,
+                             ButtonType::Toggle,
+                             ICON_FILTER,
+                             0,
+                             0,
+                             UI_UNIT_X,
+                             UI_UNIT_Y,
+                             nullptr,
+                             0,
+                             0,
+                             TIP_("Only list vertex groups that belong to deform bones"));
+          button_func_set(
+              but,
+              [](bContext *C, void *arg1, void * /*arg2*/) {
+                Object *ob = static_cast<Object *>(arg1);
+                ob->defgroup_hide_non_deform = !ob->defgroup_hide_non_deform;
+                ED_region_tag_redraw(CTX_wm_region(C));
+              },
+              vg_tree_view->object,
+              nullptr);
+          button_func_pushed_state_set(but,
+                                       [ob = vg_tree_view->object](const ui::Button & /*button*/) {
+                                         return ob->defgroup_hide_non_deform != 0;
+                                       });
+          button_flag_disable(but, BUT_UNDO);
+        }
+      }
     }
   }
 
