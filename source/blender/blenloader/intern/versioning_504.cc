@@ -121,11 +121,17 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
       int index = 0;
       BKE_armature_foreach_bone(arm, [&](const int /*i*/, const Bone &bone_const) {
         const int bone_index = index++;
-        if (bone_const.flag & BONE_NO_DEFORM) {
-          return;
-        }
         Bone &bone = const_cast<Bone &>(bone_const);
-        BKE_armature_bone_default_weight_color(bone_index, bone.weight_color);
+         if (bone.flag & BONE_NO_DEFORM) {
+            return;
+          }
+          const float hue = fmodf(float(i) * 0.6180339887f, 1.0f);
+          hsv_to_rgb(hue,
+                     0.85f,
+                     0.9f,
+                     &bone.weight_color[0],
+                     &bone.weight_color[1],
+                     &bone.weight_color[2]);
       });
     }
   }
