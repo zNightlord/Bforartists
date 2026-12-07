@@ -16,6 +16,7 @@
 #include "DNA_mesh_types.h"
 #undef DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
+#include "BLI_math_color_c.hh"
 #include "BLI_listbase.hh"
 #include "BLI_sys_types.hh"
 
