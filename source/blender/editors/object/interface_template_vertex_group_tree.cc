@@ -259,13 +259,14 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     sub.use_property_decorate_set(false);
     // I'm trying to access bone from the vertex group
     if (vg_data_.is_bone) {
-    Object *ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object);
-    bArmature *arm = id_cast<bArmature *>(ob->data);
-    const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name);
-    if (bone) {
-          PointerRNA bone_ptr = RNA_pointer_create_discrete(&arm->id, RNA_Bone, bone);
-          sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_ICON_ONLY, std::nullopt, ICON_NONE);
-        }
+  if (Object *armature_ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object)) {
+    bArmature *arm = id_cast<bArmature *>(armature_ob->data);
+    if (const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
+      PointerRNA bone_ptr = RNA_pointer_create_discrete(
+          &arm->id, RNA_Bone, const_cast<Bone *>(bone));
+      sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
+    }
+  }
     }
 
     PointerRNA vg_ptr = RNA_pointer_create_discrete(
