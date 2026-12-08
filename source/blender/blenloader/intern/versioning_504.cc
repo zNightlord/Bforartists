@@ -116,25 +116,25 @@ void blo_do_versions_504(FileData *fd, Library * /*lib*/, Main *bmain)
 
   /* Weight color on bones should be for deform bones only here. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 6)) {
-  if (!DNA_struct_member_exists(fd->filesdna, "Bone", "float", "weight_color")) {
-    for (bArmature &arm : bmain->armatures) {
-      int index = 0;
-      BKE_armature_foreach_bone(arm, [&](const int /*i*/, const Bone &bone_const) {
-         if (bone.flag & BONE_NO_DEFORM) {
-            return;
-          }
-        Bone &bone = const_cast<Bone &>(bone_const);
-          const float hue = fmodf(float(index) * 0.6180339887f, 1.0f);
-          hsv_to_rgb(hue,
-                     0.85f,
-                     0.9f,
-                     &bone.weight_color[0],
-                     &bone.weight_color[1],
-                     &bone.weight_color[2]):
-          index++;
-      });
+    if (!DNA_struct_member_exists(fd->filesdna, "Bone", "float", "weight_color")) {
+      for (bArmature &arm : bmain->armatures) {
+        int index = 0;
+        BKE_armature_foreach_bone(arm, [&](const int /*i*/, const Bone &bone_const) {
+           if (bone.flag & BONE_NO_DEFORM) {
+              return;
+            }
+            Bone &bone = const_cast<Bone &>(bone_const);
+            const float hue = fmodf(float(index) * 0.6180339887f, 1.0f);
+            hsv_to_rgb(hue,
+                       0.85f,
+                       0.9f,
+                       &bone.weight_color[0],
+                       &bone.weight_color[1],
+                       &bone.weight_color[2]);
+            index++;
+        });
+      }
     }
-  }
 }
 
   /**
