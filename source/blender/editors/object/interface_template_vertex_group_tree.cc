@@ -264,7 +264,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     if (const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
       PointerRNA bone_ptr = RNA_pointer_create_discrete(
           &arm->id, RNA_Bone, const_cast<Bone *>(bone));
-      sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
+      sub.prop(&bone_ptr, "weight_color", ui::ITEM_R_EXPAND, "", ICON_NONE);
     }
   }
     }
