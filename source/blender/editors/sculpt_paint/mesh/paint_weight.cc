@@ -1619,6 +1619,8 @@ void ED_object_wpaintmode_exit_ex(Scene &scene, Object &ob)
   ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_WEIGHT_PAINT);
   ED_mesh_mirror_spatial_table_end(&ob);
   ED_mesh_mirror_topo_table_end(&ob);
+  /* Entering weight paint with the armature in pose mode: show deform groups only. */
+  ob->defgroup_hide_non_deform = 0;
 }
 void ED_object_wpaintmode_exit(bContext *C)
 {
