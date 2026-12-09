@@ -46,8 +46,6 @@
 #include "transform_orientations.hh"
 #include "transform_snap.hh"
 
-#include "ED_pose_anim_motion_curve.hh"
-
 /* Own include. */
 #include "transform_convert.hh"
 
@@ -306,7 +304,6 @@ static short pose_grab_with_ik(Main *bmain, Object *ob)
           /* Rule: go over the children and add IK to the tips. */
           tot_ik += pose_grab_with_ik_children(*ob, pchan_bone);
         }
-        POSE_motion_curve_auto_ik_begin(ob, &pchan);
       }
     }
   }
