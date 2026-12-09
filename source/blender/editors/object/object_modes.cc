@@ -410,6 +410,8 @@ void posemode_set_for_weight_paint(bContext *C, Main *bmain, Object *ob, const b
       ed_object_posemode_set_for_weight_paint_ex(C, bmain, ob_arm, is_mode_set);
     }
   }
+  /* Entering weight paint with the armature in pose mode: show deform groups only. */
+  ob->defgroup_hide_non_deform = 1;
 }
 
 void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob)
