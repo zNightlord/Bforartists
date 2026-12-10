@@ -8,8 +8,8 @@
  * Interactive motion curves for pose bones.
  * Ported from JiahuiCai/Blender_Interactive_Motion_Path (Blender 2.83).
  *
- * - No Eigen: positions/frames use float3 / float3x3, the small dense solver is
- *   a local std::vector based implementation (matrices are ~4..40 wide).
+ * - Positions/frames/axes use BLI float3 / float3x3. Eigen (Core/Dense) is used only for the
+ *   small dense QP solve (3 x N Jacobians, N ~ 4..40), like QuadriFlow does in extern/.
  * - All cached positions/axes are stored in WORLD space.
  * - No Auto IK integration.
  */
@@ -22,6 +22,9 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
+#include <Eigen/Core>
+#include <Eigen/Dense>
 
 #include "DNA_action_types.h"
 #include "DNA_anim_types.h"
@@ -81,136 +84,41 @@ namespace blender {
 namespace motionpath {
 
 /* -------------------------------------------------------------------- */
-/** \name Small dense solver (replaces Eigen)
+/** \name Dense solver (Eigen Core/Dense, same dependency QuadriFlow uses)
+ *
+ * The problem is small and dense (3 x N Jacobians, N is typically 4..40), so plain
+ * `Eigen::MatrixXd` + LDLT is the right tool. Everything else in this file stays in BLI
+ * `float3` / `float3x3`.
  * \{ */
 
-using DenseVec = std::vector<double>;
-
-struct DenseMat {
-  int rows = 0;
-  int cols = 0;
-  std::vector<double> a;
-
-  DenseMat() = default;
-  DenseMat(int r, int c) : rows(r), cols(c), a(size_t(r) * size_t(c), 0.0) {}
-
-  double &operator()(int r, int c)
-  {
-    return a[size_t(r) * size_t(cols) + size_t(c)];
-  }
-  double operator()(int r, int c) const
-  {
-    return a[size_t(r) * size_t(cols) + size_t(c)];
-  }
-};
-
-static double3 to_double3(const float3 &v)
+static Eigen::Vector3d to_eigen(const float3 &v)
 {
-  return double3(double(v.x), double(v.y), double(v.z));
-}
-
-/** `J` is 3 x N, returns J * x. */
-static double3 mul_3xN(const DenseMat &J, const DenseVec &x)
-{
-  double3 out(0.0);
-  for (int r = 0; r < 3; r++) {
-    double s = 0.0;
-    for (int c = 0; c < J.cols; c++) {
-      s += J(r, c) * x[size_t(c)];
-    }
-    out[r] = s;
-  }
-  return out;
-}
-
-/** H += s * J^T * J */
-static void add_JtJ(DenseMat &H, const DenseMat &J, const double s)
-{
-  for (int i = 0; i < J.cols; i++) {
-    for (int j = 0; j < J.cols; j++) {
-      double sum = 0.0;
-      for (int k = 0; k < 3; k++) {
-        sum += J(k, i) * J(k, j);
-      }
-      H(i, j) += s * sum;
-    }
-  }
-}
-
-/** g += s * J^T * v */
-static void add_Jtv(DenseVec &g, const DenseMat &J, const double3 &v, const double s)
-{
-  for (int c = 0; c < J.cols; c++) {
-    double sum = 0.0;
-    for (int k = 0; k < 3; k++) {
-      sum += J(k, c) * v[k];
-    }
-    g[size_t(c)] += s * sum;
-  }
-}
-
-/** Solve H * x = b for symmetric positive (semi-)definite H using Cholesky. */
-static DenseVec solve_spd(DenseMat H, const DenseVec &b)
-{
-  const int n = H.rows;
-  double max_diag = 0.0;
-  for (int i = 0; i < n; i++) {
-    max_diag = std::max(max_diag, std::abs(H(i, i)));
-  }
-  const double jitter = 1e-9 * std::max(max_diag, 1.0);
-
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j <= i; j++) {
-      double s = H(i, j);
-      for (int k = 0; k < j; k++) {
-        s -= H(i, k) * H(j, k);
-      }
-      if (i == j) {
-        s += jitter;
-        H(i, i) = std::sqrt(std::max(s, 1e-12));
-      }
-      else {
-        H(i, j) = s / H(j, j);
-      }
-    }
-  }
-
-  DenseVec y(size_t(n), 0.0);
-  for (int i = 0; i < n; i++) {
-    double s = b[size_t(i)];
-    for (int k = 0; k < i; k++) {
-      s -= H(i, k) * y[size_t(k)];
-    }
-    y[size_t(i)] = s / H(i, i);
-  }
-  DenseVec x(size_t(n), 0.0);
-  for (int i = n - 1; i >= 0; i--) {
-    double s = y[size_t(i)];
-    for (int k = i + 1; k < n; k++) {
-      s -= H(k, i) * x[size_t(k)];
-    }
-    x[size_t(i)] = s / H(i, i);
-  }
-  return x;
+  return Eigen::Vector3d(double(v.x), double(v.y), double(v.z));
 }
 
 /**
  * Minimise 0.5 x^T Q x + c^T x
  * subject to |dP[i] - Jc[i] x|^2 <= eps   (one log-barrier Newton step, like the original).
- * Returns false (and x = 0) if the pin constraints cannot be satisfied.
+ * Returns false (x is reset) if the pin constraints cannot be satisfied.
  */
-static bool solve_qp(const DenseMat &Q,
-                     const DenseVec &c,
-                     const std::vector<DenseMat> &Jc,
-                     const std::vector<double3> &dP,
-                     DenseVec &x)
+static bool solve_qp(const Eigen::MatrixXd &Q,
+                     const Eigen::VectorXd &c,
+                     const std::vector<Eigen::Matrix3Xd> &Jc,
+                     const std::vector<Eigen::Vector3d> &dP,
+                     Eigen::VectorXd &x)
 {
-  const int n = int(x.size());
+  const Eigen::Index n = x.size();
   const int num_cons = int(Jc.size());
   const double eps = 1e-4;
+  const Eigen::MatrixXd reg = 1e-7 * Eigen::MatrixXd::Identity(n, n);
 
-  auto residual_sq = [&](const int i, const DenseVec &xx) {
-    return math::length_squared(dP[size_t(i)] - mul_3xN(Jc[size_t(i)], xx));
+  auto residual_sq = [&](const int i, const Eigen::VectorXd &xx) -> double {
+    return (dP[size_t(i)] - Jc[size_t(i)] * xx).squaredNorm();
+  };
+  /* grad f_i = 2 (J^T J + reg) x - 2 J^T dP */
+  auto constraint_grad = [&](const int i, const Eigen::VectorXd &xx) -> Eigen::VectorXd {
+    const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+    return 2.0 * (J.transpose() * J + reg) * xx - 2.0 * J.transpose() * dP[size_t(i)];
   };
 
   /* Recover feasibility if the pins already drifted. */
@@ -226,34 +134,25 @@ static bool solve_qp(const DenseMat &Q,
     if (feasible) {
       break;
     }
-    DenseMat H(n, n);
-    DenseVec g(size_t(n), 0.0);
+
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n, n);
+    Eigen::VectorXd g = Eigen::VectorXd::Zero(n);
     for (int i = 0; i < num_cons; i++) {
-      const double3 r = dP[size_t(i)] - mul_3xN(Jc[size_t(i)], x);
-      add_Jtv(g, Jc[size_t(i)], r, -2.0);
-      add_JtJ(H, Jc[size_t(i)], 2.0);
+      const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+      g += constraint_grad(i, x);
+      H += 2.0 * (J.transpose() * J + reg);
     }
-    const DenseVec step = solve_spd(H, g);
-    for (int j = 0; j < n; j++) {
-      x[size_t(j)] -= step[size_t(j)];
-    }
+    x -= H.ldlt().solve(g);
   }
   if (!feasible) {
-    std::fill(x.begin(), x.end(), 0.0);
+    x.setZero();
     return false;
   }
 
   /* Barrier Newton step. */
-  const DenseVec x_start = x;
-  DenseVec g(size_t(n), 0.0);
-  for (int r = 0; r < n; r++) {
-    double s = c[size_t(r)];
-    for (int k = 0; k < n; k++) {
-      s += Q(r, k) * x[size_t(k)];
-    }
-    g[size_t(r)] = s;
-  }
-  DenseMat H = Q;
+  const Eigen::VectorXd x_start = x;
+  Eigen::VectorXd g = Q * x + c;
+  Eigen::MatrixXd H = Q;
 
   for (int i = 0; i < num_cons; i++) {
     const double f = residual_sq(i, x) - eps;
@@ -261,31 +160,19 @@ static bool solve_qp(const DenseMat &Q,
       x = x_start;
       return false;
     }
-    /* grad f = -2 J^T r,  hess f = 2 J^T J */
-    const double3 r = dP[size_t(i)] - mul_3xN(Jc[size_t(i)], x);
-    DenseVec grad_f(size_t(n), 0.0);
-    add_Jtv(grad_f, Jc[size_t(i)], r, -2.0);
-
-    for (int j = 0; j < n; j++) {
-      g[size_t(j)] += (-1.0 / f) * grad_f[size_t(j)];
-    }
-    for (int p = 0; p < n; p++) {
-      for (int q = 0; q < n; q++) {
-        H(p, q) += grad_f[size_t(p)] * grad_f[size_t(q)] / (f * f);
-      }
-    }
-    add_JtJ(H, Jc[size_t(i)], (-1.0 / f) * 2.0);
+    const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+    const Eigen::VectorXd grad_f = constraint_grad(i, x);
+    g += (-1.0 / f) * grad_f;
+    H += (1.0 / (f * f)) * grad_f * grad_f.transpose();
+    H += (-1.0 / f) * 2.0 * (J.transpose() * J + reg);
   }
 
-  const DenseVec step = solve_spd(H, g);
+  const Eigen::VectorXd step = H.ldlt().solve(g);
 
   /* Backtrack so we never leave the feasible region. */
   double alpha = 1.0;
   for (int it = 0; it < 8; it++) {
-    DenseVec trial = x_start;
-    for (int j = 0; j < n; j++) {
-      trial[size_t(j)] -= alpha * step[size_t(j)];
-    }
+    const Eigen::VectorXd trial = x_start - alpha * step;
     bool ok = true;
     for (int i = 0; i < num_cons; i++) {
       if (residual_sq(i, trial) - eps >= 0.0) {
@@ -837,28 +724,24 @@ void Solver::solve(bContext *C)
   const int N = offset.back();
 
   /* Writes the columns of segment `i_s` into J: direction * d(curve)/d(param). */
-  auto set_columns = [&](DenseMat &J, const size_t i_s, const double3 &dir, const float frame) {
+  auto set_columns = [&](Eigen::Matrix3Xd &J,
+                         const size_t i_s,
+                         const Eigen::Vector3d &dir,
+                         const float frame) {
     CurveSegment &seg = segs[i_s];
     const int o = offset[i_s];
     if (seg.key_num == 1) {
-      for (int k = 0; k < 3; k++) {
-        J(k, o) = dir[k];
-      }
+      J.col(o) = dir;
       return;
     }
-    const double d[4] = {curve_derivative(seg, 0, 0, frame),
-                         curve_derivative(seg, 0, 1, frame),
-                         curve_derivative(seg, 1, 0, frame),
-                         curve_derivative(seg, 1, 1, frame)};
-    for (int p = 0; p < 4; p++) {
-      for (int k = 0; k < 3; k++) {
-        J(k, o + p) = dir[k] * d[p];
-      }
-    }
+    J.col(o + 0) = dir * curve_derivative(seg, 0, 0, frame);
+    J.col(o + 1) = dir * curve_derivative(seg, 0, 1, frame);
+    J.col(o + 2) = dir * curve_derivative(seg, 1, 0, frame);
+    J.col(o + 3) = dir * curve_derivative(seg, 1, 1, frame);
   };
 
-  /* Target Jacobians. */
-  std::vector<DenseMat> J(targets.size(), DenseMat(3, N));
+  /* Target Jacobians (3 x N each). */
+  std::vector<Eigen::Matrix3Xd> J(targets.size(), Eigen::Matrix3Xd::Zero(3, N));
   for (size_t t = 0; t < targets.size(); t++) {
     const Target &tar = targets[t];
     const float3 tar_pos = point_position(tar.pt);
@@ -872,16 +755,16 @@ void Solver::solve(bContext *C)
       const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, tar.pt.frame);
       const int axis = seg.fcu->array_index;
 
-      double3 dir(0.0);
+      Eigen::Vector3d dir = Eigen::Vector3d::Zero();
       if (seg.kind == CurveKind::RotationEuler) {
         /* Tail control only applies to chain rotation. */
         if (tar.pt.type == PointType::Tail) {
-          dir = to_double3(math::cross(fd.gimbal[axis], tar_pos - fd.head));
+          dir = to_eigen(math::cross(fd.gimbal[axis], tar_pos - fd.head));
         }
       }
       else if (tar.pt.type == PointType::Head && seg.pchan_name == tar.pt.pchan_name) {
         /* Head control only applies to the selected bone's own location. */
-        dir = to_double3(fd.local[axis]);
+        dir = to_eigen(fd.local[axis]);
       }
       set_columns(J[t], i_s, dir, tar.pt.frame);
     }
@@ -890,31 +773,30 @@ void Solver::solve(bContext *C)
   /* min  w1 * sum |J x - ds|^2 + wd * |x|^2 */
   const double w1 = 100.0;
   const double wd = 1.0;
-  DenseMat Q(N, N);
-  for (const DenseMat &j : J) {
-    add_JtJ(Q, j, 2.0 * w1);
+  Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(N, N);
+  for (const Eigen::Matrix3Xd &j : J) {
+    Q += j.transpose() * j * w1;
   }
-  for (int i = 0; i < N; i++) {
-    Q(i, i) += 2.0 * wd;
-  }
+  Q += Eigen::MatrixXd::Identity(N, N) * wd;
+  Q *= 2.0;
 
-  DenseVec c(size_t(N), 0.0);
+  Eigen::VectorXd c = Eigen::VectorXd::Zero(N);
   for (size_t t = 0; t < targets.size(); t++) {
     float3 ds = targets[t].target - point_position(targets[t].pt);
     if (mode == 1 && math::length(ds) > 0.01f) {
       ds = math::normalize(ds) * 0.01f;
     }
-    add_Jtv(c, J[t], to_double3(ds), -2.0 * w1);
+    c += -2.0 * w1 * (J[t].transpose() * to_eigen(ds));
   }
 
   /* Pin constraints: |pin.target - (pos + Jc x)|^2 <= eps. */
-  std::vector<DenseMat> Jc;
-  std::vector<double3> dP;
+  std::vector<Eigen::Matrix3Xd> Jc;
+  std::vector<Eigen::Vector3d> dP;
   for (const Target &pin : active_pins) {
     const float3 cur = point_position(pin.pt);
-    dP.push_back(to_double3(pin.target - cur));
+    dP.push_back(to_eigen(pin.target - cur));
 
-    DenseMat jc(3, N);
+    Eigen::Matrix3Xd jc = Eigen::Matrix3Xd::Zero(3, N);
     size_t i_ps = 0;
     for (size_t i_s = 0; i_s < segs.size() && i_ps < pin.pri_segs.size(); i_s++) {
       if (!(pin.pri_segs[i_ps] == segs[i_s])) {
@@ -925,19 +807,19 @@ void Solver::solve(bContext *C)
       const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, pin.pt.frame);
       const int axis = seg.fcu->array_index;
 
-      double3 dir(0.0);
+      Eigen::Vector3d dir = Eigen::Vector3d::Zero();
       if (seg.kind == CurveKind::RotationEuler) {
-        dir = to_double3(math::cross(fd.gimbal[axis], pin.target - fd.head));
+        dir = to_eigen(math::cross(fd.gimbal[axis], pin.target - fd.head));
       }
       else {
-        dir = to_double3(fd.local[axis]);
+        dir = to_eigen(fd.local[axis]);
       }
       set_columns(jc, i_s, dir, pin.pt.frame);
     }
     Jc.push_back(jc);
   }
 
-  DenseVec x(size_t(N), 0.0);
+  Eigen::VectorXd x = Eigen::VectorXd::Zero(N);
   solve_qp(Q, c, Jc, dP, x);
 
   for (size_t i_s = 0; i_s < segs.size(); i_s++) {
@@ -947,17 +829,17 @@ void Solver::solve(bContext *C)
       BezTriple &bezt = seg.fcu->bezt[seg.key_idx[0]];
       bezt.h1 = HD_FREE;
       bezt.h2 = HD_FREE;
-      bezt.vec[1][1] += float(x[size_t(o)]);
+      bezt.vec[1][1] += float(x(o));
     }
     else {
       BezTriple &b0 = seg.fcu->bezt[seg.key_idx[0]];
       BezTriple &b1 = seg.fcu->bezt[seg.key_idx[1]];
       b0.h1 = b0.h2 = HD_FREE;
       b1.h1 = b1.h2 = HD_FREE;
-      b0.vec[2][0] += float(x[size_t(o + 0)]);
-      b0.vec[2][1] += float(x[size_t(o + 1)]);
-      b1.vec[0][0] += float(x[size_t(o + 2)]);
-      b1.vec[0][1] += float(x[size_t(o + 3)]);
+      b0.vec[2][0] += float(x(o + 0));
+      b0.vec[2][1] += float(x(o + 1));
+      b1.vec[0][0] += float(x(o + 2));
+      b1.vec[0][1] += float(x(o + 3));
     }
   }
 
