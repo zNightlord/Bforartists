@@ -1169,13 +1169,33 @@ class ShaderNodesInliner {
       top_items_by_key.add(item.key, &item);
     }
 
+    /* “Normal” mode = source-over when the layer has an Alpha channel. */
+    const bool is_normal = (blend_type == MA_RAMP_NORMAL);
+    const BundleSocketValue::Item *top_alpha_item = nullptr;
+    if (is_normal) {
+      if (const BundleSocketValue::Item *const *lookup = top_items_by_key.lookup_ptr("Alpha")) {
+        top_alpha_item = *lookup;
+      }
+    }
+
+    /* Effective coverage = opacity * mask * top_alpha (or just opacity*mask). */
+    SocketValue effective_factor = blend_factor;
+    if (top_alpha_item) {
+      effective_factor = this->multiply_float_socket_values(
+          owner_node, blend_factor, top_alpha_item->value);
+    }
+
+    /* When we are in Normal mode but no Alpha was found, treat it as regular Mix. */
+    const int effective_blend_type = (is_normal && top_alpha_item == nullptr) ?
+                                    MA_RAMP_BLEND :
+                                    blend_type;
+
     auto result_bundle = std::make_shared<BundleSocketValue>();
     Set<StringRef> handled_keys;
 
     for (const BundleSocketValue::Item &base_item : base.items) {
       handled_keys.add(base_item.key);
-      const BundleSocketValue::Item *const *top_lookup = top_items_by_key.lookup_ptr(
-          base_item.key);
+      const BundleSocketValue::Item *const *top_lookup = top_items_by_key.lookup_ptr(base_item.key);
       if (!top_lookup) {
         result_bundle->items.append(base_item);
         continue;
@@ -1188,26 +1208,42 @@ class ShaderNodesInliner {
         continue;
       }
 
+      /* Special case for the Alpha channel itself under Normal mode. */
+      if (top_alpha_item && base_item.key == "Alpha") {
+        /* out_a = coverage + base_a * (1 - coverage) */
+        const SocketValue one = this->make_float_constant(1.0f);
+        const SocketValue mixed = this->emit_mix(owner_node,
+                                                SOCK_FLOAT,
+                                                MA_RAMP_BLEND,
+                                                base_item.value,
+                                                one,
+                                                effective_factor,
+                                                base_item.socket_type,
+                                                nullptr);
+        const LinkedSocketValue &linked = std::get<LinkedSocketValue>(mixed.value);
+        result_bundle->items.append({base_item.key, mixed, linked.socket->typeinfo});
+        continue;
+      }
+
       const SocketValue mixed = this->emit_mix(owner_node,
-                                               type,
-                                               blend_type,
-                                               base_item.value,
-                                               top_item.value,
-                                               blend_factor,
-                                               base_item.socket_type,
-                                               top_item.socket_type);
+                                              type,
+                                              effective_blend_type,
+                                              base_item.value,
+                                              top_item.value,
+                                              effective_factor,
+                                              base_item.socket_type,
+                                              top_item.socket_type);
       const LinkedSocketValue &linked = std::get<LinkedSocketValue>(mixed.value);
       result_bundle->items.append({base_item.key, mixed, linked.socket->typeinfo});
     }
 
-    /* Pass through items only in the top bundle. */
+    /* Pass through items that exist only in the top bundle. */
     for (const BundleSocketValue::Item &top_item : top.items) {
       if (!handled_keys.contains(top_item.key)) {
         result_bundle->items.append(top_item);
       }
     }
-
-    return BundleSocketValuePtr{result_bundle};
+  return BundleSocketValuePtr{result_bundle};
   }
 
   /* Ensure all input socket values of #node are computed. Returns true if

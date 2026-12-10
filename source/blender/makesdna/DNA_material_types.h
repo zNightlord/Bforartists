@@ -112,6 +112,7 @@ enum eMaterial_RampBlend : int {
   MA_RAMP_SOFT = 16,
   MA_RAMP_LINEAR = 17,
   MA_RAMP_EXCLUSION = 18,
+  MA_RAMP_NORMAL = 19,
 };
 
 /** #MTex::texco */

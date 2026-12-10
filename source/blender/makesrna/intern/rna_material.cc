@@ -30,6 +30,7 @@ namespace blender {
 
 const EnumPropertyItem rna_enum_ramp_blend_items[] = {
     {MA_RAMP_BLEND, "MIX", 0, "Mix", ""},
+    {MA_RAMP_NORMAL, "NORMAL", 0, "Normal", "Standard source-over compositing using the layer Alpha channel as coverage"},
     RNA_ENUM_ITEM_SEPR,
     {MA_RAMP_DARK, "DARKEN", 0, "Darken", ""},
     {MA_RAMP_MULT, "MULTIPLY", 0, "Multiply", ""},

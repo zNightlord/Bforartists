@@ -165,7 +165,7 @@ struct ItemsAccessorBase : public socket_items::SocketItemsAccessorDefaults {
   {
     NodeShaderLayerStack &data = storage(node);
     item.identifier = data.next_identifier++;
-    item.blend_type = MA_RAMP_BLEND;
+    item.blend_type = MA_RAMP_NORMAL;
     item.item_type = SHADER_LAYER_STACK_ITEM_BUNDLE;
     socket_items::set_item_name_and_make_unique<Derived>(node, item, name);
   }
