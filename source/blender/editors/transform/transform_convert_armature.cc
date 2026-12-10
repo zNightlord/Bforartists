@@ -1749,8 +1749,7 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
 
       if (t->mode == TFM_TRANSLATION) {
         Main *bmain = CTX_data_main(t->context);
-        // const bool is_cancelled = (t->state == TRANS_CANCEL);
-        POSE_motion_curve_auto_ik_end(canceled);
+        const bool is_cancelled = (t->state == TRANS_CANCEL);
         pose_grab_with_ik_clear(bmain, ob);
       }
 
