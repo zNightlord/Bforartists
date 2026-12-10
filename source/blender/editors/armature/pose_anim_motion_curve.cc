@@ -1121,14 +1121,15 @@ static int point_index_at_frame(const MotionCurve &curve, const float cfra)
 
 static int point_index_nearest(const ARegion *region, const MotionCurve &curve, const int mval[2])
 {
-  const float2 mouse(float(mval[0]), float(mval[1]));
+  const float2 mouse_ss(float(mval[0]), float(mval[1]));
   float best = std::numeric_limits<float>::max();
   int best_i = 0;
   for (int i = 0; i < int(curve.points.size()); i++) {
-    float2 co_ss;
+    float co_ss_arr[2];
     ED_view3d_project_float_global(
-        region, point_position(curve.points[size_t(i)]), co_ss, V3D_PROJ_TEST_NOP);
-    const float dist = math::distance_squared(co_ss, mouse);
+        region, point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
+    const float2 co_ss(co_ss_arr[0], co_ss_arr[1]);
+    const float dist = math::distance_squared(co_ss, mouse_ss);
     if (dist < best) {
       best = dist;
       best_i = i;
@@ -1340,7 +1341,7 @@ static void gizmo_draw_select(const bContext *C, wmGizmo *gz, const int select_i
   }
 }
 
-static void POSE_GT_motion_curve_item(wmGizmoType *gzt)
+void POSE_GT_motion_curve_item(wmGizmoType *gzt)
 {
   gzt->idname = "POSE_GT_motion_curve_item";
   gzt->setup = gizmo_setup;
@@ -1392,7 +1393,7 @@ static void gzgroup_message_subscribe(const bContext *C, wmGizmoGroup *gzgroup, 
 
 static void gzgroup_draw_prepare(const bContext * /*C*/, wmGizmoGroup * /*gzgroup*/) {}
 
-static void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
+void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
 {
   gzgt->name = "Motion Curve Widgets";
   gzgt->idname = "POSE_GGT_motion_curve";
@@ -1434,8 +1435,6 @@ static wmOperatorStatus motion_curve_exec(bContext * /*C*/, wmOperator * /*op*/)
   return OPERATOR_FINISHED;
 }
 
-}  // namespace
-
 /**
  * Not a real operator: called once at startup (see armature_ops.cc) to register the
  * gizmo group/type, the PoseBone properties and the cache invalidation callbacks.
@@ -1445,7 +1444,7 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
   ot->name = "Motion Curve register";
   ot->idname = "POSE_OT_motion_curve";
   ot->description = "Motion curve of the armature";
-  ot->exec = motion_curve_exec;
+  ot->exec = motionpath::motion_curve_exec;
   ot->flag = OPTYPE_INTERNAL;
 
   BKE_callback_add(&frame_counter, BKE_CB_EVT_DEPSGRAPH_UPDATE_POST);
@@ -1481,5 +1480,5 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
 }
 
 /** \} */
-
+} // namespace motionpath
 }  // namespace blender
