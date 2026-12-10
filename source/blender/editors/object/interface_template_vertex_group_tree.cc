@@ -14,9 +14,9 @@
 #include "BKE_context.hh"
 #include "BKE_deform.hh"
 
+#include "BKE_modifier.hh"
 #include "BKE_object.hh"
 #include "BKE_object_deform.h"
-#include "BKE_modifier.hh"
 #include "BLI_listbase.hh"
 #include "BLI_set.hh"
 #include "BLI_vector.hh"
@@ -125,9 +125,7 @@ class VertexGroupDragController : public ui::AbstractViewItemDragController {
     const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(drag_vg_.object);
 
     int selected_count = 0;
-    for (const bDeformGroup *dg = defbase->first(); dg;
-         dg = dg->next)
-    {
+    for (const bDeformGroup *dg = defbase->first(); dg; dg = dg->next) {
       selected_count += (dg->flag & DG_SEL) != 0;
     }
 
@@ -255,20 +253,22 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     const BIFIconID vg_icon = vg_data_.is_bone ? ICON_BONE_DATA : ICON_GROUP_VERTEX;
     uiItemL_ex(&row, this->label_, vg_icon, false, false);
 
-    ui::Layout &sub = row.row(true);
-    sub.use_property_decorate_set(false);
+    
     // I'm trying to access bone from the vertex group
     if (vg_data_.is_bone) {
-  if (Object *armature_ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object)) {
-    bArmature *arm = id_cast<bArmature *>(armature_ob->data);
-    if (const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
-      PointerRNA bone_ptr = RNA_pointer_create_discrete(
-          &arm->id, RNA_Bone, const_cast<Bone *>(bone));
-      sub.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, "", ICON_NONE);
+      if (Object *armature_ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object)) {
+        bArmature *arm = id_cast<bArmature *>(armature_ob->data);
+        
+        if (const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
+          ui::Layout &sub_color = row.row(true);
+          PointerRNA bone_ptr = RNA_pointer_create_discrete(
+              &arm->id, RNA_Bone, const_cast<Bone *>(bone));
+          sub_color.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        }
+      }
     }
-  }
-    }
-
+    ui::Layout &sub = row.row(true);
+    sub.use_property_decorate_set(false);
     PointerRNA vg_ptr = RNA_pointer_create_discrete(
         &vg_data_.object->id, RNA_VertexGroup, vg_data_.dg);
     const BIFIconID icon = (vg_data_.dg->flag & DG_LOCK_WEIGHT) ? ICON_LOCKED : ICON_UNLOCKED;
@@ -377,9 +377,7 @@ void VertexGroupTreeView::build_tree()
   Vector<FlatItem> plain_items;
 
   int index = 0;
-  for (bDeformGroup *dg = defbase->first(); dg;
-       dg = dg->next, index++)
-  {
+  for (bDeformGroup *dg = defbase->first(); dg; dg = dg->next, index++) {
     if (deform_names.contains(dg->name)) {
       bone_items.append({dg, index});
     }
@@ -405,8 +403,7 @@ void VertexGroupTreeView::build_display_options(ui::Layout &layout)
 {
   PointerRNA ob_ptr = RNA_pointer_create_discrete(&object_.id, RNA_Object, &object_);
   layout.separator();
-  layout.prop(
-      &ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
+  layout.prop(&ob_ptr, "use_vertex_group_hide_non_deform", ui::ITEM_R_ICON_ONLY, "", ICON_FILTER);
 }
 
 /** \} */
@@ -429,9 +426,7 @@ void template_tree(ui::Layout *layout, bContext *C)
   ui::Block *block = layout->block();
 
   ui::AbstractTreeView *tree_view = block_add_view(
-      *block,
-      "Vertex Group Tree View",
-      std::make_unique<VertexGroupTreeView>(*ob));
+      *block, "Vertex Group Tree View", std::make_unique<VertexGroupTreeView>(*ob));
 
   tree_view->set_context_menu_title("Vertex Group");
   tree_view->set_default_rows(4);
