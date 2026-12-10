@@ -1211,7 +1211,7 @@ class ShaderNodesInliner {
       /* Special case for the Alpha channel itself under Normal mode. */
       if (top_alpha_item && base_item.key == "Alpha") {
         /* out_a = coverage + base_a * (1 - coverage) */
-        const SocketValue one = this->make_float_constant(1.0f);
+        const SocketValue one{PrimitiveSocketValue{1.0f}};
         const SocketValue mixed = this->emit_mix(owner_node,
                                                 SOCK_FLOAT,
                                                 MA_RAMP_BLEND,
