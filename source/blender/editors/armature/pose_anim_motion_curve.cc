@@ -41,6 +41,7 @@
 #include "DNA_userdef_types.h"
 #include "DNA_view3d_types.h"
 
+#include "BLI_listbase.h"
 #include "BLI_math_base.hh"
 #include "BLI_math_color_blend.hh"
 #include "BLI_math_matrix.hh"
@@ -86,6 +87,8 @@
 #include "armature_intern.hh"
 
 namespace blender {
+
+namespace {
 
 /* -------------------------------------------------------------------- */
 /** \name Dense solver (Eigen Core/Dense, same dependency QuadriFlow uses)
@@ -378,19 +381,12 @@ static float3x3 normalized_axes(float3x3 m)
   return m;
 }
 
-/** Rotation about a single axis (right handed). Columns are the rotated basis vectors. */
+/** Rotation of `angle` radians about a coordinate axis (0 = X, 1 = Y, 2 = Z). */
 static float3x3 axis_rotation(const int axis, const float angle)
 {
-  const float c = std::cos(angle);
-  const float s = std::sin(angle);
-  const int a = (axis + 1) % 3;
-  const int b = (axis + 2) % 3;
-  float3x3 m = float3x3::identity();
-  m[a][a] = c;
-  m[a][b] = s;
-  m[b][a] = -s;
-  m[b][b] = c;
-  return m;
+  float3 axis_vec(0.0f);
+  axis_vec[axis] = 1.0f;
+  return math::from_rotation<float3x3>(math::AxisAngle(axis_vec, math::AngleRadian(angle)));
 }
 
 /**
@@ -1550,4 +1546,5 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
 }
 
 /** \} */
+
 }  // namespace blender

@@ -31,6 +31,8 @@ struct bArmature;
 struct bContext;
 struct bPoseChannel;
 struct wmOperatorType;
+struct wmGizmoGroupType;
+struct wmGizmoType;
 
 /* -------------------------------------------------------------------- */
 /** \name Armature EditMode Operators
