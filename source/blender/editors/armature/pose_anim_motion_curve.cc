@@ -66,6 +66,7 @@
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 
+#include "ED_armature.hh"
 #include "ED_gizmo_utils.hh"
 #include "ED_screen.hh"
 #include "ED_undo.hh"
@@ -1499,9 +1500,11 @@ static wmOperatorStatus motion_curve_exec(bContext * /*C*/, wmOperator * /*op*/)
   return OPERATOR_FINISHED;
 }
 
+
 /**
- * Not a real operator: called once at startup (see armature_ops.cc) to register the
- * gizmo group/type, the PoseBone properties and the cache invalidation callbacks.
+ * Not a real operator: called once at startup (see armature_ops.cc) to define the PoseBone
+ * properties and register the cache invalidation callbacks. The gizmo group/type themselves are
+ * registered in space_view3d.cc.
  */
 void POSE_OT_motion_curve(wmOperatorType *ot)
 {
@@ -1514,9 +1517,6 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
   BKE_callback_add(&frame_counter, BKE_CB_EVT_DEPSGRAPH_UPDATE_POST);
   BKE_callback_add(&frame_counter, BKE_CB_EVT_UNDO_POST);
   BKE_callback_add(&frame_counter, BKE_CB_EVT_FRAME_CHANGE_POST);
-
-  WM_gizmogrouptype_append(POSE_GGT_motion_curve);
-  WM_gizmotype_append(POSE_GT_motion_curve_item);
 
   StructRNA *srna = RNA_struct_find("PoseBone");
   PropertyRNA *prop;
