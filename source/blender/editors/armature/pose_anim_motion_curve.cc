@@ -1514,7 +1514,7 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
   ot->name = "Motion Curve register";
   ot->idname = "POSE_OT_motion_curve";
   ot->description = "Motion curve of the armature";
-  ot->exec = motionpath::motion_curve_exec;
+  ot->exec = motion_curve_exec;
   ot->flag = OPTYPE_INTERNAL;
 
   BKE_callback_add(&frame_counter, BKE_CB_EVT_DEPSGRAPH_UPDATE_POST);
@@ -1550,5 +1550,4 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
 }
 
 /** \} */
-} // namespace motionpath
 }  // namespace blender
