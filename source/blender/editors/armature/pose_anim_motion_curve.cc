@@ -88,8 +88,6 @@
 
 namespace blender {
 
-namespace {
-
 /* -------------------------------------------------------------------- */
 /** \name Dense solver (Eigen Core/Dense, same dependency QuadriFlow uses)
  *
