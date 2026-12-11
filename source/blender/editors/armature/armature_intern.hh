@@ -137,9 +137,6 @@ void POSE_OT_quaternions_flip(wmOperatorType *ot);
 
 /** \} */
 
-void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt);
-void POSE_GT_motion_curve_item(wmGizmoType *gzt);
-
 /* -------------------------------------------------------------------- */
 /** \name Pose Tool Utilities (for PoseLib, Pose Sliding, etc.)
  * \{ */
