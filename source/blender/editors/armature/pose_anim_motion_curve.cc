@@ -16,7 +16,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -44,16 +47,19 @@
 #include "BLI_math_rotation.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_span.hh"
+#include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_action.hh"
 #include "BKE_callbacks.hh"
 #include "BKE_context.hh"
 #include "BKE_fcurve.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_main.hh"
 #include "BKE_scene.hh"
 
 #include "ANIM_action.hh"
+#include "ANIM_action_legacy.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
@@ -80,8 +86,6 @@
 #include "armature_intern.hh"
 
 namespace blender {
-
-namespace motionpath {
 
 /* -------------------------------------------------------------------- */
 /** \name Dense solver (Eigen Core/Dense, same dependency QuadriFlow uses)
@@ -320,22 +324,17 @@ static PointerRNA pose_bone_ptr(Object *ob, bPoseChannel *pchan)
 {
   PointerRNA ptr;
   ptr.owner_id = &ob->id;
-  ptr.type = &RNA_PoseBone;
+  ptr.type = RNA_PoseBone;
   ptr.data = pchan;
   return ptr;
 }
 
 static Object *find_object(const bContext *C, const std::string &id_name)
 {
+  /* `id_name` is ID::name, including the 2 character type prefix. */
   Main *bmain = CTX_data_main(C);
-  for (Object *ob = reinterpret_cast<Object *>(bmain->objects.first); ob;
-       ob = reinterpret_cast<Object *>(ob->id.next))
-  {
-    if (id_name == ob->id.name) {
-      return ob;
-    }
-  }
-  return nullptr;
+  return reinterpret_cast<Object *>(
+      BKE_libblock_find_name(bmain, ID_OB, id_name.c_str() + 2));
 }
 
 static bool is_euler(const bPoseChannel *pchan)
@@ -343,9 +342,32 @@ static bool is_euler(const bPoseChannel *pchan)
   return pchan->rotmode >= ROT_MODE_XYZ && pchan->rotmode <= ROT_MODE_ZYX;
 }
 
-static bool is_connected(const bPoseChannel *pchan)
+/** Static per-bone data, read through RNA so we do not depend on bPoseChannel::bone. */
+struct BoneInfo {
+  bool valid = false;
+  bool connected = false;
+  /** Bone rest orientation relative to the parent (Bone.matrix). */
+  float3x3 bone_mat = float3x3::identity();
+};
+
+static BoneInfo read_bone_info(Object *ob, bPoseChannel *pchan)
 {
-  return pchan->bone && (pchan->bone->flag & BONE_CONNECTED);
+  BoneInfo info;
+  PointerRNA ptr = pose_bone_ptr(ob, pchan);
+  PointerRNA bone_ptr = RNA_pointer_get(&ptr, "bone");
+  if (!bone_ptr.data) {
+    return info;
+  }
+  info.valid = true;
+  info.connected = RNA_boolean_get(&bone_ptr, "use_connect");
+  /* Same memory layout as `float bone_mat[3][3]`. */
+  RNA_float_get_array(&bone_ptr, "matrix", info.bone_mat.base_ptr());
+  return info;
+}
+
+static bool is_connected(Object *ob, bPoseChannel *pchan)
+{
+  return read_bone_info(ob, pchan).connected;
 }
 
 static float3x3 normalized_axes(float3x3 m)
@@ -356,15 +378,57 @@ static float3x3 normalized_axes(float3x3 m)
   return m;
 }
 
+/** Rotation about a single axis (right handed). Columns are the rotated basis vectors. */
+static float3x3 axis_rotation(const int axis, const float angle)
+{
+  const float c = std::cos(angle);
+  const float s = std::sin(angle);
+  const int a = (axis + 1) % 3;
+  const int b = (axis + 2) % 3;
+  float3x3 m = float3x3::identity();
+  m[a][a] = c;
+  m[a][b] = s;
+  m[b][a] = -s;
+  m[b][b] = c;
+  return m;
+}
+
+/**
+ * Euler gimbal axes: column `i` is the rotation axis of `eul[i]` in the frame the Euler rotation
+ * is applied in. Same result as the old eulO_to_gimbal_axis().
+ */
+static float3x3 euler_gimbal_axes(const float eul[3], const short rotmode)
+{
+  /* Axis application order, indexed by rotmode (ROT_MODE_XYZ == 1 ... ROT_MODE_ZYX == 6). */
+  static const int order[7][3] = {
+      {0, 1, 2}, {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+  const int *p = order[std::clamp(int(rotmode), 1, 6)];
+
+  float3 e0(0.0f), e1(0.0f), e2(0.0f);
+  e0[p[0]] = 1.0f;
+  e1[p[1]] = 1.0f;
+  e2[p[2]] = 1.0f;
+
+  const float3x3 r1 = axis_rotation(p[1], eul[p[1]]);
+  const float3x3 r2 = axis_rotation(p[2], eul[p[2]]);
+
+  float3x3 g = float3x3::identity();
+  g[p[0]] = r2 * (r1 * e0); /* first axis: local */
+  g[p[1]] = r2 * e1;        /* second axis: local minus the first rotation */
+  g[p[2]] = e2;             /* last axis: parent */
+  return g;
+}
+
 static FrameData capture_pose_channel(const Object *ob_eval,
                                       const bPoseChannel *pchan,
+                                      const BoneInfo &info,
                                       const bool is_keyframe)
 {
   FrameData fd;
   fd.is_keyframe = is_keyframe;
 
   const bPoseChannel *pe = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
-  if (!pe || !pe->bone) {
+  if (!pe || !info.valid) {
     return fd;
   }
 
@@ -374,35 +438,38 @@ static FrameData capture_pose_channel(const Object *ob_eval,
   fd.head = math::transform_point(obmat, float3(pe->pose_head));
   fd.tail = math::transform_point(obmat, float3(pe->pose_tail));
 
-  float3x3 gimbal_local = float3x3::identity();
-  if (is_euler(pe)) {
-    eulO_to_gimbal_axis(gimbal_local.ptr(), pe->eul, pe->rotmode);
-  }
-
-  float3x3 bone_mat;
-  copy_m3_m3(bone_mat.ptr(), pe->bone->bone_mat);
-
-  float3x3 gimbal = bone_mat * gimbal_local;
-  float3x3 local = bone_mat;
+  /* Frame the Euler rotation / location channels are expressed in: parent pose * bone rest. */
+  float3x3 local = info.bone_mat;
   if (pe->parent) {
-    float3x3 parent_mat;
-    copy_m3_m4(parent_mat.ptr(), pe->parent->pose_mat);
-    gimbal = parent_mat * gimbal;
-    local = parent_mat * local;
+    local = float3x3(float4x4(pe->parent->pose_mat)) * local;
   }
+  const float3x3 gimbal_local = is_euler(pe) ? euler_gimbal_axes(pe->eul, pe->rotmode) :
+                                               float3x3::identity();
+  const float3x3 gimbal = local * gimbal_local;
 
   fd.gimbal = normalized_axes(ob_rot * normalized_axes(gimbal));
   fd.local = normalized_axes(ob_rot * normalized_axes(local));
   return fd;
 }
 
+/**
+ * All F-Curves of the object's assigned action.
+ * If this does not compile in your tree, grep `fcurves_all|fcurves_for` in
+ * source/blender/animrig/ANIM_action*.hh and change only this function.
+ */
+static Vector<FCurve *> object_fcurves(Object *ob)
+{
+  Vector<FCurve *> result;
+  if (ob->adt && ob->adt->action) {
+    result.extend(animrig::legacy::fcurves_all(ob->adt->action));
+  }
+  return result;
+}
+
 static std::vector<float> collect_key_times(Object *ob)
 {
   std::vector<float> times;
-  if (!ob->adt) {
-    return times;
-  }
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob->adt)) {
+  for (FCurve *fcu : object_fcurves(ob)) {
     if (fcu->totvert > 0) {
       for (int i = 0; i < fcu->totvert; i++) {
         times.push_back(fcu->bezt[i].vec[1][0]);
@@ -438,7 +505,7 @@ static double curve_derivative(CurveSegment &seg, const int key, const int xy, c
 static void find_segments(
     SegVec &segs, const CurveKind kind, Object *ob, bPoseChannel *pchan, const float frame)
 {
-  if (!ob->adt || !pchan->bone) {
+  if (!ob->adt) {
     return;
   }
 
@@ -454,8 +521,8 @@ static void find_segments(
   const std::string path = std::string("pose.bones[\"") + pchan->name + "\"]." +
                            ((kind == CurveKind::Location) ? "location" : "rotation_euler");
 
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob->adt)) {
-    if (!fcu->rna_path || path != fcu->rna_path) {
+  for (FCurve *fcu : object_fcurves(ob)) {
+    if (fcu->rna_path() != StringRef(path)) {
       continue;
     }
     const int axis = fcu->array_index;
@@ -510,14 +577,14 @@ static SegVec all_segments(const bContext *C, const FramePoint &pt)
   if (pt.type == PointType::Tail && is_euler(pchan)) {
     find_segments(segs, CurveKind::RotationEuler, ob, pchan, pt.frame);
   }
-  if (!is_connected(pchan)) {
+  if (!is_connected(ob, pchan)) {
     find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
   }
   for (bPoseChannel *cp = pchan->parent; cp; cp = cp->parent) {
     if (is_euler(cp)) {
       find_segments(segs, CurveKind::RotationEuler, ob, cp, pt.frame);
     }
-    if (!is_connected(cp)) {
+    if (!is_connected(ob, cp)) {
       find_segments(segs, CurveKind::Location, ob, cp, pt.frame);
     }
   }
@@ -541,7 +608,7 @@ static SegVec primary_segments(const bContext *C, const FramePoint &pt)
   const int depth_limit = RNA_int_get(&ptr, "ik_chain_length");
 
   if (pt.type == PointType::Head) {
-    if (!is_connected(pchan)) {
+    if (!is_connected(ob, pchan)) {
       find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
     }
   }
@@ -960,7 +1027,7 @@ static void rebuild_curves(const Vector<PointerRNA> &selected)
   for (const PointerRNA &sel : selected) {
     Object *ob = reinterpret_cast<Object *>(sel.owner_id);
     bPoseChannel *pchan = static_cast<bPoseChannel *>(sel.data);
-    if (!ob || !pchan || !pchan->bone) {
+    if (!ob || !pchan) {
       continue;
     }
     const auto &bone_frames = G.frames[ob->id.name][pchan->name];
@@ -972,7 +1039,7 @@ static void rebuild_curves(const Vector<PointerRNA> &selected)
     const bool show_head = RNA_boolean_get(&ptr, "show_head_curve");
     const bool show_tail = RNA_boolean_get(&ptr, "show_tail_curve");
     /* Connected bones share their head with the parent's tail: only draw the tail. */
-    const int num_curves = is_connected(pchan) ? 1 : 2;
+    const int num_curves = is_connected(ob, pchan) ? 1 : 2;
 
     for (int i_curve = 0; i_curve < num_curves; i_curve++) {
       const PointType type = (i_curve == 0) ? PointType::Tail : PointType::Head;
@@ -1061,6 +1128,12 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     const int start = int(keys[size_t(first_key)]);
     const int end = int(keys[size_t(last_key)]);
 
+    /* Static per-bone data: read once instead of per frame. */
+    std::map<std::string, BoneInfo> bone_info;
+    for (bPoseChannel &pchan : ob->pose->chanbase) {
+      bone_info[pchan.name] = read_bone_info(ob, &pchan);
+    }
+
     /* Scratch depsgraph containing only this object. */
     Depsgraph *depsgraph = DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_VIEWPORT);
     ID *ob_id = &ob->id;
@@ -1081,12 +1154,9 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
       if (!ob_eval || !ob_eval->pose) {
         continue;
       }
-      for (bPoseChannel *pchan = reinterpret_cast<bPoseChannel *>(ob->pose->chanbase.first);
-           pchan;
-           pchan = pchan->next)
-      {
-        G.frames[ob->id.name][pchan->name][float(frame)] = capture_pose_channel(
-            ob_eval, pchan, is_key);
+      for (bPoseChannel &pchan : ob->pose->chanbase) {
+        G.frames[ob->id.name][pchan.name][float(frame)] = capture_pose_channel(
+            ob_eval, &pchan, bone_info[pchan.name], is_key);
       }
     }
     DEG_graph_free(depsgraph);
@@ -1121,14 +1191,14 @@ static int point_index_at_frame(const MotionCurve &curve, const float cfra)
 
 static int point_index_nearest(const ARegion *region, const MotionCurve &curve, const int mval[2])
 {
-  const float2 mouse_ss(float(mval[0]), float(mval[1]));
+  const float2 mouse_ss = float2(float(mval[0]), float(mval[1]));
   float best = std::numeric_limits<float>::max();
   int best_i = 0;
   for (int i = 0; i < int(curve.points.size()); i++) {
     float co_ss_arr[2];
     ED_view3d_project_float_global(
         region, point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
-    const float2 co_ss(co_ss_arr[0], co_ss_arr[1]);
+    const float2 co_ss = float2(co_ss_arr[0], co_ss_arr[1]);
     const float dist = math::distance_squared(co_ss, mouse_ss);
     if (dist < best) {
       best = dist;
@@ -1383,7 +1453,7 @@ static void gzgroup_message_subscribe(const bContext *C, wmGizmoGroup *gzgroup, 
   /* Any PoseBone property (selection, transforms, motion curve toggles). */
   PointerRNA bone_ptr;
   bone_ptr.owner_id = nullptr;
-  bone_ptr.type = &RNA_PoseBone;
+  bone_ptr.type = RNA_PoseBone;
   bone_ptr.data = nullptr;
   wmMsgParams_RNA params = {};
   params.ptr = bone_ptr;
