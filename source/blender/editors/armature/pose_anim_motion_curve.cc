@@ -1463,7 +1463,7 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
   gzgt->name = "Motion Curve Widgets";
   gzgt->idname = "POSE_GGT_motion_curve";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL | WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE;
+  gzgt->flag |= WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL | WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE | WM_GIZMOGROUPTYPE_SELECT;
 
   gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
   gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
