@@ -501,8 +501,11 @@ static void view3d_widgets()
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_cage);
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_shear);
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_extrude);
+
+  /* BFA - pose motion curve (pose_anim_motion_curve.cc). */
   WM_gizmogrouptype_append(POSE_GGT_motion_curve);
-  WM_gizmogrouptype_append(POSE_GT_motion_curve_item);
+  WM_gizmotype_append(POSE_GT_motion_curve_item);
+  
   WM_gizmogrouptype_append(VIEW3D_GGT_mesh_preselect_elem);
   WM_gizmogrouptype_append(VIEW3D_GGT_mesh_preselect_edgering);
   WM_gizmogrouptype_append(VIEW3D_GGT_tool_generic_handle_normal);
