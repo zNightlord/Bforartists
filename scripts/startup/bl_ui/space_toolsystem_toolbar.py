@@ -3872,7 +3872,8 @@ class GRAPH_PT_tools_active(ToolSelectPanelHelper, Panel):
     bl_space_type = 'GRAPH_EDITOR'
     bl_region_type = 'TOOLS'
     bl_label = "Tools"  # not visible
-    bl_options = {'HIDE_HEADER'}
+    bl_category = "Tools"
+    bl_options = {'HIDE_BG'}
 
     # Satisfy the `ToolSelectPanelHelper` API.
     keymap_prefix = "Graph Editor Tool:"
