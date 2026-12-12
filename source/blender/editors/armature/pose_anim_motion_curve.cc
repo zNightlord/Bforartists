@@ -8,20 +8,26 @@
  * Interactive motion curves for pose bones.
  * Ported from JiahuiCai/Blender_Interactive_Motion_Path (Blender 2.83).
  *
- * - No Eigen: positions/frames use float3 / float3x3, the small dense solver is
- *   a local std::vector based implementation (matrices are ~4..40 wide).
+ * - Positions/frames/axes use BLI float3 / float3x3. Eigen (Core/Dense) is used only for the
+ *   small dense QP solve (3 x N Jacobians, N ~ 4..40), like QuadriFlow does in extern/.
  * - All cached positions/axes are stored in WORLD space.
  * - No Auto IK integration.
  */
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
 #include <tuple>
 #include <vector>
+
+#include <Eigen/Core>
+#include <Eigen/Dense>
 
 #include "DNA_action_types.h"
 #include "DNA_anim_types.h"
@@ -35,28 +41,32 @@
 #include "DNA_userdef_types.h"
 #include "DNA_view3d_types.h"
 
-#include "BLI_math_base.h"
-#include "BLI_math_color_blend.h"
-#include "BLI_math_matrix.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
+#include "BLI_math_color_blend.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_span.hh"
+#include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_action.hh"
 #include "BKE_callbacks.hh"
 #include "BKE_context.hh"
 #include "BKE_fcurve.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_main.hh"
 #include "BKE_scene.hh"
 
 #include "ANIM_action.hh"
+#include "ANIM_action_legacy.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 
+#include "ED_armature.hh"
 #include "ED_gizmo_utils.hh"
 #include "ED_screen.hh"
 #include "ED_undo.hh"
@@ -79,139 +89,42 @@
 
 namespace blender {
 
-namespace motionpath {
-
 /* -------------------------------------------------------------------- */
-/** \name Small dense solver (replaces Eigen)
+/** \name Dense solver (Eigen Core/Dense, same dependency QuadriFlow uses)
+ *
+ * The problem is small and dense (3 x N Jacobians, N is typically 4..40), so plain
+ * `Eigen::MatrixXd` + LDLT is the right tool. Everything else in this file stays in BLI
+ * `float3` / `float3x3`.
  * \{ */
 
-using DenseVec = std::vector<double>;
-
-struct DenseMat {
-  int rows = 0;
-  int cols = 0;
-  std::vector<double> a;
-
-  DenseMat() = default;
-  DenseMat(int r, int c) : rows(r), cols(c), a(size_t(r) * size_t(c), 0.0) {}
-
-  double &operator()(int r, int c)
-  {
-    return a[size_t(r) * size_t(cols) + size_t(c)];
-  }
-  double operator()(int r, int c) const
-  {
-    return a[size_t(r) * size_t(cols) + size_t(c)];
-  }
-};
-
-static double3 to_double3(const float3 &v)
+static Eigen::Vector3d to_eigen(const float3 &v)
 {
-  return double3(double(v.x), double(v.y), double(v.z));
-}
-
-/** `J` is 3 x N, returns J * x. */
-static double3 mul_3xN(const DenseMat &J, const DenseVec &x)
-{
-  double3 out(0.0);
-  for (int r = 0; r < 3; r++) {
-    double s = 0.0;
-    for (int c = 0; c < J.cols; c++) {
-      s += J(r, c) * x[size_t(c)];
-    }
-    out[r] = s;
-  }
-  return out;
-}
-
-/** H += s * J^T * J */
-static void add_JtJ(DenseMat &H, const DenseMat &J, const double s)
-{
-  for (int i = 0; i < J.cols; i++) {
-    for (int j = 0; j < J.cols; j++) {
-      double sum = 0.0;
-      for (int k = 0; k < 3; k++) {
-        sum += J(k, i) * J(k, j);
-      }
-      H(i, j) += s * sum;
-    }
-  }
-}
-
-/** g += s * J^T * v */
-static void add_Jtv(DenseVec &g, const DenseMat &J, const double3 &v, const double s)
-{
-  for (int c = 0; c < J.cols; c++) {
-    double sum = 0.0;
-    for (int k = 0; k < 3; k++) {
-      sum += J(k, c) * v[k];
-    }
-    g[size_t(c)] += s * sum;
-  }
-}
-
-/** Solve H * x = b for symmetric positive (semi-)definite H using Cholesky. */
-static DenseVec solve_spd(DenseMat H, const DenseVec &b)
-{
-  const int n = H.rows;
-  double max_diag = 0.0;
-  for (int i = 0; i < n; i++) {
-    max_diag = std::max(max_diag, std::abs(H(i, i)));
-  }
-  const double jitter = 1e-9 * std::max(max_diag, 1.0);
-
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j <= i; j++) {
-      double s = H(i, j);
-      for (int k = 0; k < j; k++) {
-        s -= H(i, k) * H(j, k);
-      }
-      if (i == j) {
-        s += jitter;
-        H(i, i) = std::sqrt(std::max(s, 1e-12));
-      }
-      else {
-        H(i, j) = s / H(j, j);
-      }
-    }
-  }
-
-  DenseVec y(size_t(n), 0.0);
-  for (int i = 0; i < n; i++) {
-    double s = b[size_t(i)];
-    for (int k = 0; k < i; k++) {
-      s -= H(i, k) * y[size_t(k)];
-    }
-    y[size_t(i)] = s / H(i, i);
-  }
-  DenseVec x(size_t(n), 0.0);
-  for (int i = n - 1; i >= 0; i--) {
-    double s = y[size_t(i)];
-    for (int k = i + 1; k < n; k++) {
-      s -= H(k, i) * x[size_t(k)];
-    }
-    x[size_t(i)] = s / H(i, i);
-  }
-  return x;
+  return Eigen::Vector3d(double(v.x), double(v.y), double(v.z));
 }
 
 /**
  * Minimise 0.5 x^T Q x + c^T x
  * subject to |dP[i] - Jc[i] x|^2 <= eps   (one log-barrier Newton step, like the original).
- * Returns false (and x = 0) if the pin constraints cannot be satisfied.
+ * Returns false (x is reset) if the pin constraints cannot be satisfied.
  */
-static bool solve_qp(const DenseMat &Q,
-                     const DenseVec &c,
-                     const std::vector<DenseMat> &Jc,
-                     const std::vector<double3> &dP,
-                     DenseVec &x)
+static bool solve_qp(const Eigen::MatrixXd &Q,
+                     const Eigen::VectorXd &c,
+                     const std::vector<Eigen::Matrix3Xd> &Jc,
+                     const std::vector<Eigen::Vector3d> &dP,
+                     Eigen::VectorXd &x)
 {
-  const int n = int(x.size());
+  const Eigen::Index n = x.size();
   const int num_cons = int(Jc.size());
   const double eps = 1e-4;
+  const Eigen::MatrixXd reg = 1e-7 * Eigen::MatrixXd::Identity(n, n);
 
-  auto residual_sq = [&](const int i, const DenseVec &xx) {
-    return math::length_squared(dP[size_t(i)] - mul_3xN(Jc[size_t(i)], xx));
+  auto residual_sq = [&](const int i, const Eigen::VectorXd &xx) -> double {
+    return (dP[size_t(i)] - Jc[size_t(i)] * xx).squaredNorm();
+  };
+  /* grad f_i = 2 (J^T J + reg) x - 2 J^T dP */
+  auto constraint_grad = [&](const int i, const Eigen::VectorXd &xx) -> Eigen::VectorXd {
+    const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+    return 2.0 * (J.transpose() * J + reg) * xx - 2.0 * J.transpose() * dP[size_t(i)];
   };
 
   /* Recover feasibility if the pins already drifted. */
@@ -227,34 +140,25 @@ static bool solve_qp(const DenseMat &Q,
     if (feasible) {
       break;
     }
-    DenseMat H(n, n);
-    DenseVec g(size_t(n), 0.0);
+
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n, n);
+    Eigen::VectorXd g = Eigen::VectorXd::Zero(n);
     for (int i = 0; i < num_cons; i++) {
-      const double3 r = dP[size_t(i)] - mul_3xN(Jc[size_t(i)], x);
-      add_Jtv(g, Jc[size_t(i)], r, -2.0);
-      add_JtJ(H, Jc[size_t(i)], 2.0);
+      const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+      g += constraint_grad(i, x);
+      H += 2.0 * (J.transpose() * J + reg);
     }
-    const DenseVec step = solve_spd(H, g);
-    for (int j = 0; j < n; j++) {
-      x[size_t(j)] -= step[size_t(j)];
-    }
+    x -= H.ldlt().solve(g);
   }
   if (!feasible) {
-    std::fill(x.begin(), x.end(), 0.0);
+    x.setZero();
     return false;
   }
 
   /* Barrier Newton step. */
-  const DenseVec x_start = x;
-  DenseVec g(size_t(n), 0.0);
-  for (int r = 0; r < n; r++) {
-    double s = c[size_t(r)];
-    for (int k = 0; k < n; k++) {
-      s += Q(r, k) * x[size_t(k)];
-    }
-    g[size_t(r)] = s;
-  }
-  DenseMat H = Q;
+  const Eigen::VectorXd x_start = x;
+  Eigen::VectorXd g = Q * x + c;
+  Eigen::MatrixXd H = Q;
 
   for (int i = 0; i < num_cons; i++) {
     const double f = residual_sq(i, x) - eps;
@@ -262,31 +166,19 @@ static bool solve_qp(const DenseMat &Q,
       x = x_start;
       return false;
     }
-    /* grad f = -2 J^T r,  hess f = 2 J^T J */
-    const double3 r = dP[size_t(i)] - mul_3xN(Jc[size_t(i)], x);
-    DenseVec grad_f(size_t(n), 0.0);
-    add_Jtv(grad_f, Jc[size_t(i)], r, -2.0);
-
-    for (int j = 0; j < n; j++) {
-      g[size_t(j)] += (-1.0 / f) * grad_f[size_t(j)];
-    }
-    for (int p = 0; p < n; p++) {
-      for (int q = 0; q < n; q++) {
-        H(p, q) += grad_f[size_t(p)] * grad_f[size_t(q)] / (f * f);
-      }
-    }
-    add_JtJ(H, Jc[size_t(i)], (-1.0 / f) * 2.0);
+    const Eigen::Matrix3Xd &J = Jc[size_t(i)];
+    const Eigen::VectorXd grad_f = constraint_grad(i, x);
+    g += (-1.0 / f) * grad_f;
+    H += (1.0 / (f * f)) * grad_f * grad_f.transpose();
+    H += (-1.0 / f) * 2.0 * (J.transpose() * J + reg);
   }
 
-  const DenseVec step = solve_spd(H, g);
+  const Eigen::VectorXd step = H.ldlt().solve(g);
 
   /* Backtrack so we never leave the feasible region. */
   double alpha = 1.0;
   for (int it = 0; it < 8; it++) {
-    DenseVec trial = x_start;
-    for (int j = 0; j < n; j++) {
-      trial[size_t(j)] -= alpha * step[size_t(j)];
-    }
+    const Eigen::VectorXd trial = x_start - alpha * step;
     bool ok = true;
     for (int i = 0; i < num_cons; i++) {
       if (residual_sq(i, trial) - eps >= 0.0) {
@@ -434,22 +326,17 @@ static PointerRNA pose_bone_ptr(Object *ob, bPoseChannel *pchan)
 {
   PointerRNA ptr;
   ptr.owner_id = &ob->id;
-  ptr.type = &RNA_PoseBone;
+  ptr.type = RNA_PoseBone;
   ptr.data = pchan;
   return ptr;
 }
 
 static Object *find_object(const bContext *C, const std::string &id_name)
 {
+  /* `id_name` is ID::name, including the 2 character type prefix. */
   Main *bmain = CTX_data_main(C);
-  for (Object *ob = reinterpret_cast<Object *>(bmain->objects.first); ob;
-       ob = reinterpret_cast<Object *>(ob->id.next))
-  {
-    if (id_name == ob->id.name) {
-      return ob;
-    }
-  }
-  return nullptr;
+  return reinterpret_cast<Object *>(
+      BKE_libblock_find_name(bmain, ID_OB, id_name.c_str() + 2));
 }
 
 static bool is_euler(const bPoseChannel *pchan)
@@ -457,9 +344,32 @@ static bool is_euler(const bPoseChannel *pchan)
   return pchan->rotmode >= ROT_MODE_XYZ && pchan->rotmode <= ROT_MODE_ZYX;
 }
 
-static bool is_connected(const bPoseChannel *pchan)
+/** Static per-bone data, read through RNA so we do not depend on bPoseChannel::bone. */
+struct BoneInfo {
+  bool valid = false;
+  bool connected = false;
+  /** Bone rest orientation relative to the parent (Bone.matrix). */
+  float3x3 bone_mat = float3x3::identity();
+};
+
+static BoneInfo read_bone_info(Object *ob, bPoseChannel *pchan)
 {
-  return pchan->bone && (pchan->bone->flag & BONE_CONNECTED);
+  BoneInfo info;
+  PointerRNA ptr = pose_bone_ptr(ob, pchan);
+  PointerRNA bone_ptr = RNA_pointer_get(&ptr, "bone");
+  if (!bone_ptr.data) {
+    return info;
+  }
+  info.valid = true;
+  info.connected = RNA_boolean_get(&bone_ptr, "use_connect");
+  /* Same memory layout as `float bone_mat[3][3]`. */
+  RNA_float_get_array(&bone_ptr, "matrix", info.bone_mat.base_ptr());
+  return info;
+}
+
+static bool is_connected(Object *ob, bPoseChannel *pchan)
+{
+  return read_bone_info(ob, pchan).connected;
 }
 
 static float3x3 normalized_axes(float3x3 m)
@@ -470,15 +380,50 @@ static float3x3 normalized_axes(float3x3 m)
   return m;
 }
 
+/** Rotation of `angle` radians about a coordinate axis (0 = X, 1 = Y, 2 = Z). */
+static float3x3 axis_rotation(const int axis, const float angle)
+{
+  float3 axis_vec(0.0f);
+  axis_vec[axis] = 1.0f;
+  return math::from_rotation<float3x3>(math::AxisAngle(axis_vec, math::AngleRadian(angle)));
+}
+
+/**
+ * Euler gimbal axes: column `i` is the rotation axis of `eul[i]` in the frame the Euler rotation
+ * is applied in. Same result as the old eulO_to_gimbal_axis().
+ */
+static float3x3 euler_gimbal_axes(const float eul[3], const short rotmode)
+{
+  /* Axis application order, indexed by rotmode (ROT_MODE_XYZ == 1 ... ROT_MODE_ZYX == 6). */
+  static const int order[7][3] = {
+      {0, 1, 2}, {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+  const int *p = order[std::clamp(int(rotmode), 1, 6)];
+
+  float3 e0(0.0f), e1(0.0f), e2(0.0f);
+  e0[p[0]] = 1.0f;
+  e1[p[1]] = 1.0f;
+  e2[p[2]] = 1.0f;
+
+  const float3x3 r1 = axis_rotation(p[1], eul[p[1]]);
+  const float3x3 r2 = axis_rotation(p[2], eul[p[2]]);
+
+  float3x3 g = float3x3::identity();
+  g[p[0]] = r2 * (r1 * e0); /* first axis: local */
+  g[p[1]] = r2 * e1;        /* second axis: local minus the first rotation */
+  g[p[2]] = e2;             /* last axis: parent */
+  return g;
+}
+
 static FrameData capture_pose_channel(const Object *ob_eval,
                                       const bPoseChannel *pchan,
+                                      const BoneInfo &info,
                                       const bool is_keyframe)
 {
   FrameData fd;
   fd.is_keyframe = is_keyframe;
 
   const bPoseChannel *pe = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
-  if (!pe || !pe->bone) {
+  if (!pe || !info.valid) {
     return fd;
   }
 
@@ -488,35 +433,38 @@ static FrameData capture_pose_channel(const Object *ob_eval,
   fd.head = math::transform_point(obmat, float3(pe->pose_head));
   fd.tail = math::transform_point(obmat, float3(pe->pose_tail));
 
-  float3x3 gimbal_local = float3x3::identity();
-  if (is_euler(pe)) {
-    eulO_to_gimbal_axis(gimbal_local.ptr(), pe->eul, pe->rotmode);
-  }
-
-  float3x3 bone_mat;
-  copy_m3_m3(bone_mat.ptr(), pe->bone->bone_mat);
-
-  float3x3 gimbal = bone_mat * gimbal_local;
-  float3x3 local = bone_mat;
+  /* Frame the Euler rotation / location channels are expressed in: parent pose * bone rest. */
+  float3x3 local = info.bone_mat;
   if (pe->parent) {
-    float3x3 parent_mat;
-    copy_m3_m4(parent_mat.ptr(), pe->parent->pose_mat);
-    gimbal = parent_mat * gimbal;
-    local = parent_mat * local;
+    local = float3x3(float4x4(pe->parent->pose_mat)) * local;
   }
+  const float3x3 gimbal_local = is_euler(pe) ? euler_gimbal_axes(pe->eul, pe->rotmode) :
+                                               float3x3::identity();
+  const float3x3 gimbal = local * gimbal_local;
 
   fd.gimbal = normalized_axes(ob_rot * normalized_axes(gimbal));
   fd.local = normalized_axes(ob_rot * normalized_axes(local));
   return fd;
 }
 
+/**
+ * All F-Curves of the object's assigned action.
+ * If this does not compile in your tree, grep `fcurves_all|fcurves_for` in
+ * source/blender/animrig/ANIM_action*.hh and change only this function.
+ */
+static Vector<FCurve *> object_fcurves(Object *ob)
+{
+  Vector<FCurve *> result;
+  if (ob->adt && ob->adt->action) {
+    result.extend(animrig::legacy::fcurves_all(ob->adt->action));
+  }
+  return result;
+}
+
 static std::vector<float> collect_key_times(Object *ob)
 {
   std::vector<float> times;
-  if (!ob->adt) {
-    return times;
-  }
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob->adt)) {
+  for (FCurve *fcu : object_fcurves(ob)) {
     if (fcu->totvert > 0) {
       for (int i = 0; i < fcu->totvert; i++) {
         times.push_back(fcu->bezt[i].vec[1][0]);
@@ -552,7 +500,7 @@ static double curve_derivative(CurveSegment &seg, const int key, const int xy, c
 static void find_segments(
     SegVec &segs, const CurveKind kind, Object *ob, bPoseChannel *pchan, const float frame)
 {
-  if (!ob->adt || !pchan->bone) {
+  if (!ob->adt) {
     return;
   }
 
@@ -568,8 +516,8 @@ static void find_segments(
   const std::string path = std::string("pose.bones[\"") + pchan->name + "\"]." +
                            ((kind == CurveKind::Location) ? "location" : "rotation_euler");
 
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob->adt)) {
-    if (!fcu->rna_path || path != fcu->rna_path) {
+  for (FCurve *fcu : object_fcurves(ob)) {
+    if (fcu->rna_path() != StringRef(path)) {
       continue;
     }
     const int axis = fcu->array_index;
@@ -624,14 +572,14 @@ static SegVec all_segments(const bContext *C, const FramePoint &pt)
   if (pt.type == PointType::Tail && is_euler(pchan)) {
     find_segments(segs, CurveKind::RotationEuler, ob, pchan, pt.frame);
   }
-  if (!is_connected(pchan)) {
+  if (!is_connected(ob, pchan)) {
     find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
   }
   for (bPoseChannel *cp = pchan->parent; cp; cp = cp->parent) {
     if (is_euler(cp)) {
       find_segments(segs, CurveKind::RotationEuler, ob, cp, pt.frame);
     }
-    if (!is_connected(cp)) {
+    if (!is_connected(ob, cp)) {
       find_segments(segs, CurveKind::Location, ob, cp, pt.frame);
     }
   }
@@ -655,7 +603,7 @@ static SegVec primary_segments(const bContext *C, const FramePoint &pt)
   const int depth_limit = RNA_int_get(&ptr, "ik_chain_length");
 
   if (pt.type == PointType::Head) {
-    if (!is_connected(pchan)) {
+    if (!is_connected(ob, pchan)) {
       find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
     }
   }
@@ -838,28 +786,24 @@ void Solver::solve(bContext *C)
   const int N = offset.back();
 
   /* Writes the columns of segment `i_s` into J: direction * d(curve)/d(param). */
-  auto set_columns = [&](DenseMat &J, const size_t i_s, const double3 &dir, const float frame) {
+  auto set_columns = [&](Eigen::Matrix3Xd &J,
+                         const size_t i_s,
+                         const Eigen::Vector3d &dir,
+                         const float frame) {
     CurveSegment &seg = segs[i_s];
     const int o = offset[i_s];
     if (seg.key_num == 1) {
-      for (int k = 0; k < 3; k++) {
-        J(k, o) = dir[k];
-      }
+      J.col(o) = dir;
       return;
     }
-    const double d[4] = {curve_derivative(seg, 0, 0, frame),
-                         curve_derivative(seg, 0, 1, frame),
-                         curve_derivative(seg, 1, 0, frame),
-                         curve_derivative(seg, 1, 1, frame)};
-    for (int p = 0; p < 4; p++) {
-      for (int k = 0; k < 3; k++) {
-        J(k, o + p) = dir[k] * d[p];
-      }
-    }
+    J.col(o + 0) = dir * curve_derivative(seg, 0, 0, frame);
+    J.col(o + 1) = dir * curve_derivative(seg, 0, 1, frame);
+    J.col(o + 2) = dir * curve_derivative(seg, 1, 0, frame);
+    J.col(o + 3) = dir * curve_derivative(seg, 1, 1, frame);
   };
 
-  /* Target Jacobians. */
-  std::vector<DenseMat> J(targets.size(), DenseMat(3, N));
+  /* Target Jacobians (3 x N each). */
+  std::vector<Eigen::Matrix3Xd> J(targets.size(), Eigen::Matrix3Xd::Zero(3, N));
   for (size_t t = 0; t < targets.size(); t++) {
     const Target &tar = targets[t];
     const float3 tar_pos = point_position(tar.pt);
@@ -873,16 +817,16 @@ void Solver::solve(bContext *C)
       const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, tar.pt.frame);
       const int axis = seg.fcu->array_index;
 
-      double3 dir(0.0);
+      Eigen::Vector3d dir = Eigen::Vector3d::Zero();
       if (seg.kind == CurveKind::RotationEuler) {
         /* Tail control only applies to chain rotation. */
         if (tar.pt.type == PointType::Tail) {
-          dir = to_double3(math::cross(fd.gimbal[axis], tar_pos - fd.head));
+          dir = to_eigen(math::cross(fd.gimbal[axis], tar_pos - fd.head));
         }
       }
       else if (tar.pt.type == PointType::Head && seg.pchan_name == tar.pt.pchan_name) {
         /* Head control only applies to the selected bone's own location. */
-        dir = to_double3(fd.local[axis]);
+        dir = to_eigen(fd.local[axis]);
       }
       set_columns(J[t], i_s, dir, tar.pt.frame);
     }
@@ -891,31 +835,30 @@ void Solver::solve(bContext *C)
   /* min  w1 * sum |J x - ds|^2 + wd * |x|^2 */
   const double w1 = 100.0;
   const double wd = 1.0;
-  DenseMat Q(N, N);
-  for (const DenseMat &j : J) {
-    add_JtJ(Q, j, 2.0 * w1);
+  Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(N, N);
+  for (const Eigen::Matrix3Xd &j : J) {
+    Q += j.transpose() * j * w1;
   }
-  for (int i = 0; i < N; i++) {
-    Q(i, i) += 2.0 * wd;
-  }
+  Q += Eigen::MatrixXd::Identity(N, N) * wd;
+  Q *= 2.0;
 
-  DenseVec c(size_t(N), 0.0);
+  Eigen::VectorXd c = Eigen::VectorXd::Zero(N);
   for (size_t t = 0; t < targets.size(); t++) {
     float3 ds = targets[t].target - point_position(targets[t].pt);
     if (mode == 1 && math::length(ds) > 0.01f) {
       ds = math::normalize(ds) * 0.01f;
     }
-    add_Jtv(c, J[t], to_double3(ds), -2.0 * w1);
+    c += -2.0 * w1 * (J[t].transpose() * to_eigen(ds));
   }
 
   /* Pin constraints: |pin.target - (pos + Jc x)|^2 <= eps. */
-  std::vector<DenseMat> Jc;
-  std::vector<double3> dP;
+  std::vector<Eigen::Matrix3Xd> Jc;
+  std::vector<Eigen::Vector3d> dP;
   for (const Target &pin : active_pins) {
     const float3 cur = point_position(pin.pt);
-    dP.push_back(to_double3(pin.target - cur));
+    dP.push_back(to_eigen(pin.target - cur));
 
-    DenseMat jc(3, N);
+    Eigen::Matrix3Xd jc = Eigen::Matrix3Xd::Zero(3, N);
     size_t i_ps = 0;
     for (size_t i_s = 0; i_s < segs.size() && i_ps < pin.pri_segs.size(); i_s++) {
       if (!(pin.pri_segs[i_ps] == segs[i_s])) {
@@ -926,19 +869,19 @@ void Solver::solve(bContext *C)
       const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, pin.pt.frame);
       const int axis = seg.fcu->array_index;
 
-      double3 dir(0.0);
+      Eigen::Vector3d dir = Eigen::Vector3d::Zero();
       if (seg.kind == CurveKind::RotationEuler) {
-        dir = to_double3(math::cross(fd.gimbal[axis], pin.target - fd.head));
+        dir = to_eigen(math::cross(fd.gimbal[axis], pin.target - fd.head));
       }
       else {
-        dir = to_double3(fd.local[axis]);
+        dir = to_eigen(fd.local[axis]);
       }
       set_columns(jc, i_s, dir, pin.pt.frame);
     }
     Jc.push_back(jc);
   }
 
-  DenseVec x(size_t(N), 0.0);
+  Eigen::VectorXd x = Eigen::VectorXd::Zero(N);
   solve_qp(Q, c, Jc, dP, x);
 
   for (size_t i_s = 0; i_s < segs.size(); i_s++) {
@@ -948,17 +891,17 @@ void Solver::solve(bContext *C)
       BezTriple &bezt = seg.fcu->bezt[seg.key_idx[0]];
       bezt.h1 = HD_FREE;
       bezt.h2 = HD_FREE;
-      bezt.vec[1][1] += float(x[size_t(o)]);
+      bezt.vec[1][1] += float(x(o));
     }
     else {
       BezTriple &b0 = seg.fcu->bezt[seg.key_idx[0]];
       BezTriple &b1 = seg.fcu->bezt[seg.key_idx[1]];
       b0.h1 = b0.h2 = HD_FREE;
       b1.h1 = b1.h2 = HD_FREE;
-      b0.vec[2][0] += float(x[size_t(o + 0)]);
-      b0.vec[2][1] += float(x[size_t(o + 1)]);
-      b1.vec[0][0] += float(x[size_t(o + 2)]);
-      b1.vec[0][1] += float(x[size_t(o + 3)]);
+      b0.vec[2][0] += float(x(o + 0));
+      b0.vec[2][1] += float(x(o + 1));
+      b1.vec[0][0] += float(x(o + 2));
+      b1.vec[0][1] += float(x(o + 3));
     }
   }
 
@@ -1079,7 +1022,7 @@ static void rebuild_curves(const Vector<PointerRNA> &selected)
   for (const PointerRNA &sel : selected) {
     Object *ob = reinterpret_cast<Object *>(sel.owner_id);
     bPoseChannel *pchan = static_cast<bPoseChannel *>(sel.data);
-    if (!ob || !pchan || !pchan->bone) {
+    if (!ob || !pchan) {
       continue;
     }
     const auto &bone_frames = G.frames[ob->id.name][pchan->name];
@@ -1091,7 +1034,7 @@ static void rebuild_curves(const Vector<PointerRNA> &selected)
     const bool show_head = RNA_boolean_get(&ptr, "show_head_curve");
     const bool show_tail = RNA_boolean_get(&ptr, "show_tail_curve");
     /* Connected bones share their head with the parent's tail: only draw the tail. */
-    const int num_curves = is_connected(pchan) ? 1 : 2;
+    const int num_curves = is_connected(ob, pchan) ? 1 : 2;
 
     for (int i_curve = 0; i_curve < num_curves; i_curve++) {
       const PointType type = (i_curve == 0) ? PointType::Tail : PointType::Head;
@@ -1180,6 +1123,12 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     const int start = int(keys[size_t(first_key)]);
     const int end = int(keys[size_t(last_key)]);
 
+    /* Static per-bone data: read once instead of per frame. */
+    std::map<std::string, BoneInfo> bone_info;
+    for (bPoseChannel &pchan : ob->pose->chanbase) {
+      bone_info[pchan.name] = read_bone_info(ob, &pchan);
+    }
+
     /* Scratch depsgraph containing only this object. */
     Depsgraph *depsgraph = DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_VIEWPORT);
     ID *ob_id = &ob->id;
@@ -1200,12 +1149,9 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
       if (!ob_eval || !ob_eval->pose) {
         continue;
       }
-      for (bPoseChannel *pchan = reinterpret_cast<bPoseChannel *>(ob->pose->chanbase.first);
-           pchan;
-           pchan = pchan->next)
-      {
-        G.frames[ob->id.name][pchan->name][float(frame)] = capture_pose_channel(
-            ob_eval, pchan, is_key);
+      for (bPoseChannel &pchan : ob->pose->chanbase) {
+        G.frames[ob->id.name][pchan.name][float(frame)] = capture_pose_channel(
+            ob_eval, &pchan, bone_info[pchan.name], is_key);
       }
     }
     DEG_graph_free(depsgraph);
@@ -1240,14 +1186,15 @@ static int point_index_at_frame(const MotionCurve &curve, const float cfra)
 
 static int point_index_nearest(const ARegion *region, const MotionCurve &curve, const int mval[2])
 {
-  const float2 mouse(float(mval[0]), float(mval[1]));
+  const float2 mouse_ss = float2(float(mval[0]), float(mval[1]));
   float best = std::numeric_limits<float>::max();
   int best_i = 0;
   for (int i = 0; i < int(curve.points.size()); i++) {
-    float2 co_ss;
+    float co_ss_arr[2];
     ED_view3d_project_float_global(
-        region, point_position(curve.points[size_t(i)]), co_ss, V3D_PROJ_TEST_NOP);
-    const float dist = math::distance_squared(co_ss, mouse);
+        region, point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
+    const float2 co_ss = float2(co_ss_arr[0], co_ss_arr[1]);
+    const float dist = math::distance_squared(co_ss, mouse_ss);
     if (dist < best) {
       best = dist;
       best_i = i;
@@ -1459,7 +1406,7 @@ static void gizmo_draw_select(const bContext *C, wmGizmo *gz, const int select_i
   }
 }
 
-static void POSE_GT_motion_curve_item(wmGizmoType *gzt)
+void POSE_GT_motion_curve_item(wmGizmoType *gzt)
 {
   gzt->idname = "POSE_GT_motion_curve_item";
   gzt->setup = gizmo_setup;
@@ -1501,7 +1448,7 @@ static void gzgroup_message_subscribe(const bContext *C, wmGizmoGroup *gzgroup, 
   /* Any PoseBone property (selection, transforms, motion curve toggles). */
   PointerRNA bone_ptr;
   bone_ptr.owner_id = nullptr;
-  bone_ptr.type = &RNA_PoseBone;
+  bone_ptr.type = RNA_PoseBone;
   bone_ptr.data = nullptr;
   wmMsgParams_RNA params = {};
   params.ptr = bone_ptr;
@@ -1511,7 +1458,7 @@ static void gzgroup_message_subscribe(const bContext *C, wmGizmoGroup *gzgroup, 
 
 static void gzgroup_draw_prepare(const bContext * /*C*/, wmGizmoGroup * /*gzgroup*/) {}
 
-static void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
+void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
 {
   gzgt->name = "Motion Curve Widgets";
   gzgt->idname = "POSE_GGT_motion_curve";
@@ -1523,6 +1470,7 @@ static void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
 
   gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
   gzgt->setup = gzgroup_setup;
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic;
   gzgt->refresh = motion_curve_refresh;
   gzgt->draw_prepare = gzgroup_draw_prepare;
   gzgt->message_subscribe = gzgroup_message_subscribe;
@@ -1553,11 +1501,11 @@ static wmOperatorStatus motion_curve_exec(bContext * /*C*/, wmOperator * /*op*/)
   return OPERATOR_FINISHED;
 }
 
-}  // namespace
 
 /**
- * Not a real operator: called once at startup (see armature_ops.cc) to register the
- * gizmo group/type, the PoseBone properties and the cache invalidation callbacks.
+ * Not a real operator: called once at startup (see armature_ops.cc) to define the PoseBone
+ * properties and register the cache invalidation callbacks. The gizmo group/type themselves are
+ * registered in space_view3d.cc.
  */
 void POSE_OT_motion_curve(wmOperatorType *ot)
 {
@@ -1570,9 +1518,6 @@ void POSE_OT_motion_curve(wmOperatorType *ot)
   BKE_callback_add(&frame_counter, BKE_CB_EVT_DEPSGRAPH_UPDATE_POST);
   BKE_callback_add(&frame_counter, BKE_CB_EVT_UNDO_POST);
   BKE_callback_add(&frame_counter, BKE_CB_EVT_FRAME_CHANGE_POST);
-
-  WM_gizmogrouptype_append(POSE_GGT_motion_curve);
-  WM_gizmotype_append(POSE_GT_motion_curve_item);
 
   StructRNA *srna = RNA_struct_find("PoseBone");
   PropertyRNA *prop;

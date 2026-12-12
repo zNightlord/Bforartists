@@ -37,6 +37,8 @@ struct bContext;
 struct bPoseChannel;
 struct wmKeyConfig;
 struct wmOperator;
+struct wmGizmoGroupType;
+struct wmGizmoType;
 
 #define BONESEL_ROOT (1u << 29)
 #define BONESEL_TIP (1u << 30)
@@ -348,5 +350,9 @@ void ED_mesh_deform_bind_callback(Object *object,
 EditBone *ED_armature_pick_ebone(bContext *C, const int xy[2], bool findunsel, Base **r_base);
 bPoseChannel *ED_armature_pick_pchan(bContext *C, const int xy[2], bool findunsel, Base **r_base);
 Bone *ED_armature_pick_bone(bContext *C, const int xy[2], bool findunsel, Base **r_base);
+
+
+void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt);
+void POSE_GT_motion_curve_item(wmGizmoType *gzt);
 
 }  // namespace blender
