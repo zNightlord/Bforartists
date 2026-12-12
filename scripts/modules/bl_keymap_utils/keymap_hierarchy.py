@@ -136,7 +136,9 @@ _km_hierarchy = [
     ]),
 
     ('Graph Editor', 'GRAPH_EDITOR', 'WINDOW', [
-        ('Graph Editor Generic', 'GRAPH_EDITOR', 'WINDOW', []),
+        ('Graph Editor Generic', 'GRAPH_EDITOR', 'WINDOW', [
+            _km_expand_from_toolsystem('GRAPH_EDITOR', None),
+        ]),
     ]),
     ('Dopesheet', 'DOPESHEET_EDITOR', 'WINDOW', [
         ('Dopesheet Generic', 'DOPESHEET_EDITOR', 'WINDOW', []),
