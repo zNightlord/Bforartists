@@ -940,8 +940,10 @@ void MotionCurve::draw(const int select_id) const
   const int num = int(points.size());
 
   if (num > 1) {
-    GPU_blend(GPU_BLEND_ALPHA);
-    GPU_depth_mask(false);
+    if (!selecting) {
+      GPU_blend(GPU_BLEND_ALPHA);
+      GPU_depth_mask(false);
+    }
 
     GPUVertFormat *format = immVertexFormat();
     const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
@@ -964,8 +966,10 @@ void MotionCurve::draw(const int select_id) const
     immEnd();
     immUnbindProgram();
 
-    GPU_depth_mask(true);
-    GPU_blend(GPU_BLEND_NONE);
+    if (!selecting) {
+      GPU_depth_mask(true);
+      GPU_blend(GPU_BLEND_NONE);
+    }
   }
 
   if (num > 0) {
@@ -997,7 +1001,7 @@ void MotionCurve::draw(const int select_id) const
         point_size = 20.0f;
       }
       if (selecting) {
-        point_size = 3.0f;
+        point_size = 10.0f;
       }
 
       immAttr4ubv(col, final_col);
@@ -1385,12 +1389,21 @@ static void gizmo_exit(bContext *C, wmGizmo * /*gz*/, const bool cancel)
 static void gizmo_draw(const bContext *C, wmGizmo *gz)
 {
   const Scene *scene = CTX_data_scene(C);
+  const ARegion *region = CTX_wm_region(C);
+  const wmWindow *win = CTX_wm_window(C);
   const bool is_gizmo_highlight = (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
+
   for (int i = 0; i < int(G.curves.size()); i++) {
     MotionCurve &curve = G.curves[size_t(i)];
     curve.is_highlight = is_gizmo_highlight && gz->highlight_part == i;
     if (curve.is_highlight) {
-      curve.highlight_pt = point_index_at_frame(curve, float(scene->r.cfra));
+      int idx = point_index_at_frame(curve, float(scene->r.cfra));
+      const wmEvent *ev = (win && win->runtime) ? win->runtime->eventstate : nullptr;
+      if (ev && (ev->modifier & (KM_ALT | KM_CTRL))) {
+        const int mval[2] = {ev->xy[0] - region->winrct.xmin, ev->xy[1] - region->winrct.ymin};
+        idx = point_index_nearest(region, curve, mval);
+      }
+      curve.highlight_pt = idx;
     }
     curve.draw(-1);
   }
@@ -1404,6 +1417,15 @@ static void gizmo_draw_select(const bContext *C, wmGizmo *gz, const int select_i
   for (int i = 0; i < int(G.curves.size()); i++) {
     G.curves[size_t(i)].draw(select_id | i);
   }
+
+  /* first line of gizmo_draw_select */
+  printf("mc draw_select id=%d curves=%d\n", select_id, int(G.curves.size()));
+
+  /* in gizmo_draw, inside if (curve.is_highlight) */
+  printf("mc highlight part=%d\n", gz->highlight_part);
+
+  /* first line of gizmo_invoke */
+  printf("mc invoke mod=%d\n", int(event->modifier));
 }
 
 void POSE_GT_motion_curve_item(wmGizmoType *gzt)
