@@ -97,7 +97,7 @@ namespace blender {
  * `float3` / `float3x3`.
  * \{ */
 
-static Eigen::Vector3d to_eigen(const float3 &v)
+static Eigen::Vector3d mc_to_eigen(const float3 &v)
 {
   return Eigen::Vector3d(double(v.x), double(v.y), double(v.z));
 }
@@ -107,7 +107,7 @@ static Eigen::Vector3d to_eigen(const float3 &v)
  * subject to |dP[i] - Jc[i] x|^2 <= eps   (one log-barrier Newton step, like the original).
  * Returns false (x is reset) if the pin constraints cannot be satisfied.
  */
-static bool solve_qp(const Eigen::MatrixXd &Q,
+static bool mc_solve_qp(const Eigen::MatrixXd &Q,
                      const Eigen::VectorXd &c,
                      const std::vector<Eigen::Matrix3Xd> &Jc,
                      const std::vector<Eigen::Vector3d> &dP,
@@ -202,11 +202,14 @@ static bool solve_qp(const Eigen::MatrixXd &Q,
 /** \name Data types
  * \{ */
 
-enum class PointType : uint8_t { Head, Tail };
-enum class CurveKind : uint8_t { Location, RotationEuler };
+enum class MCPointType : uint8_t { Head, Tail };
+enum class MCCurveKind : uint8_t { Location, RotationEuler };
+
+/** Tool mode, stored in the "mode" property of the gizmo group (tool settings). */
+enum class MCMode : int { Tangent = 0, Handles = 1 };
 
 /** One baked frame of one pose bone (world space). */
-struct FrameData {
+struct MCFrameData {
   bool is_keyframe = false;
   float3 head = float3(0.0f);
   float3 tail = float3(0.0f);
@@ -216,19 +219,19 @@ struct FrameData {
   float3x3 local = float3x3::identity();
 };
 
-struct FramePoint {
+struct MCFramePoint {
   std::string ob_name;
   std::string pchan_name;
   float frame = 0.0f;
-  PointType type = PointType::Tail;
+  MCPointType type = MCPointType::Tail;
   float3 cached_pos = float3(0.0f);
 
-  bool operator==(const FramePoint &o) const
+  bool operator==(const MCFramePoint &o) const
   {
     return ob_name == o.ob_name && pchan_name == o.pchan_name && frame == o.frame &&
            type == o.type;
   }
-  bool operator<(const FramePoint &o) const
+  bool operator<(const MCFramePoint &o) const
   {
     return std::tie(ob_name, pchan_name, frame, type) <
            std::tie(o.ob_name, o.pchan_name, o.frame, o.type);
@@ -236,20 +239,20 @@ struct FramePoint {
 };
 
 /** Part of an FCurve that controls the pose at a given frame: 1 key, or the 2 keys around it. */
-struct CurveSegment {
+struct MCCurveSegment {
   std::string ob_name;
   std::string pchan_name;
   FCurve *fcu = nullptr;
-  CurveKind kind = CurveKind::Location;
+  MCCurveKind kind = MCCurveKind::Location;
   int key_num = 0;
   int key_idx[2] = {-1, -1};
 
-  bool operator==(const CurveSegment &o) const
+  bool operator==(const MCCurveSegment &o) const
   {
     return ob_name == o.ob_name && pchan_name == o.pchan_name && fcu == o.fcu &&
            key_idx[0] == o.key_idx[0] && key_num == o.key_num;
   }
-  bool operator<(const CurveSegment &o) const
+  bool operator<(const MCCurveSegment &o) const
   {
     if (ob_name != o.ob_name) {
       return ob_name < o.ob_name;
@@ -266,35 +269,57 @@ struct CurveSegment {
     return key_num < o.key_num;
   }
 };
-using SegVec = std::vector<CurveSegment>;
+using MCSegVec = std::vector<MCCurveSegment>;
 
-struct MotionCurve {
+/** Bezier handle of the spatial motion path ("Handles" mode). */
+struct MCHandle {
+  /** Frame of the keyframe the handle belongs to. */
+  float key_frame = 0.0f;
+  /** Frame whose position is driven when the handle is dragged (one frame inside the segment). */
+  float drag_frame = 0.0f;
+  /** Length in frames of the segment the handle sits in. */
+  float segment_len = 1.0f;
+  bool is_out = true;
+  float3 key_pos = float3(0.0f);
+  float3 pos = float3(0.0f);
+};
+
+struct MCCurve {
   std::string ob_name;
   std::string pchan_name;
   bool is_highlight = false;
   int highlight_pt = 0;
-  std::vector<FramePoint> points;
+  std::vector<MCFramePoint> points;
+  /** Only filled in "Handles" mode. */
+  std::vector<MCHandle> handles;
 
   void draw(int select_id) const;
+  /** `first_part`: gizmo part index of the first handle, `highlight_part`: hovered part. */
+  void draw_handles(int select_id, int first_part, int highlight_part) const;
 };
 
-struct Globals {
+struct MCGlobals {
   bool is_updated = false;
   int last_range = -1;
-  std::map<std::string, std::map<std::string, std::map<float, FrameData>>> frames;
-  std::vector<MotionCurve> curves;
-  std::set<FramePoint> pins;
-  FramePoint selected;
+  int mode = int(MCMode::Tangent);
+  /* Timing manipulation (Shift+Alt+drag), section 3.4 of the paper. */
+  bool timing_active = false;
+  MCFramePoint timing_pt;
+  MCSegVec timing_segs;
+  std::map<std::string, std::map<std::string, std::map<float, MCFrameData>>> frames;
+  std::vector<MCCurve> curves;
+  std::set<MCFramePoint> pins;
+  MCFramePoint selected;
 };
-static Globals G;
+static MCGlobals g_mc;
 
-static const FrameData &frame_data(const std::string &ob,
+static const MCFrameData &mc_frame_data(const std::string &ob,
                                    const std::string &pchan,
                                    const float frame)
 {
-  static const FrameData empty;
-  const auto it_ob = G.frames.find(ob);
-  if (it_ob == G.frames.end()) {
+  static const MCFrameData empty;
+  const auto it_ob = g_mc.frames.find(ob);
+  if (it_ob == g_mc.frames.end()) {
     return empty;
   }
   const auto it_pc = it_ob->second.find(pchan);
@@ -305,15 +330,15 @@ static const FrameData &frame_data(const std::string &ob,
   return (it_fr == it_pc->second.end()) ? empty : it_fr->second;
 }
 
-static const FrameData &frame_data(const FramePoint &p)
+static const MCFrameData &mc_frame_data(const MCFramePoint &p)
 {
-  return frame_data(p.ob_name, p.pchan_name, p.frame);
+  return mc_frame_data(p.ob_name, p.pchan_name, p.frame);
 }
 
-static float3 point_position(const FramePoint &p)
+static float3 mc_point_position(const MCFramePoint &p)
 {
-  const FrameData &fd = frame_data(p);
-  return (p.type == PointType::Head) ? fd.head : fd.tail;
+  const MCFrameData &fd = mc_frame_data(p);
+  return (p.type == MCPointType::Head) ? fd.head : fd.tail;
 }
 
 /** \} */
@@ -322,7 +347,7 @@ static float3 point_position(const FramePoint &p)
 /** \name Helpers
  * \{ */
 
-static PointerRNA pose_bone_ptr(Object *ob, bPoseChannel *pchan)
+static PointerRNA mc_pose_bone_ptr(Object *ob, bPoseChannel *pchan)
 {
   PointerRNA ptr;
   ptr.owner_id = &ob->id;
@@ -331,7 +356,7 @@ static PointerRNA pose_bone_ptr(Object *ob, bPoseChannel *pchan)
   return ptr;
 }
 
-static Object *find_object(const bContext *C, const std::string &id_name)
+static Object *mc_find_object(const bContext *C, const std::string &id_name)
 {
   /* `id_name` is ID::name, including the 2 character type prefix. */
   Main *bmain = CTX_data_main(C);
@@ -339,23 +364,23 @@ static Object *find_object(const bContext *C, const std::string &id_name)
       BKE_libblock_find_name(bmain, ID_OB, id_name.c_str() + 2));
 }
 
-static bool is_euler(const bPoseChannel *pchan)
+static bool mc_is_euler(const bPoseChannel *pchan)
 {
   return pchan->rotmode >= ROT_MODE_XYZ && pchan->rotmode <= ROT_MODE_ZYX;
 }
 
 /** Static per-bone data, read through RNA so we do not depend on bPoseChannel::bone. */
-struct BoneInfo {
+struct MCBoneInfo {
   bool valid = false;
   bool connected = false;
   /** Bone rest orientation relative to the parent (Bone.matrix). */
   float3x3 bone_mat = float3x3::identity();
 };
 
-static BoneInfo read_bone_info(Object *ob, bPoseChannel *pchan)
+static MCBoneInfo mc_read_bone_info(Object *ob, bPoseChannel *pchan)
 {
-  BoneInfo info;
-  PointerRNA ptr = pose_bone_ptr(ob, pchan);
+  MCBoneInfo info;
+  PointerRNA ptr = mc_pose_bone_ptr(ob, pchan);
   PointerRNA bone_ptr = RNA_pointer_get(&ptr, "bone");
   if (!bone_ptr.data) {
     return info;
@@ -367,12 +392,12 @@ static BoneInfo read_bone_info(Object *ob, bPoseChannel *pchan)
   return info;
 }
 
-static bool is_connected(Object *ob, bPoseChannel *pchan)
+static bool mc_is_connected(Object *ob, bPoseChannel *pchan)
 {
-  return read_bone_info(ob, pchan).connected;
+  return mc_read_bone_info(ob, pchan).connected;
 }
 
-static float3x3 normalized_axes(float3x3 m)
+static float3x3 mc_normalized_axes(float3x3 m)
 {
   for (int i = 0; i < 3; i++) {
     m[i] = math::normalize(m[i]);
@@ -381,7 +406,7 @@ static float3x3 normalized_axes(float3x3 m)
 }
 
 /** Rotation of `angle` radians about a coordinate axis (0 = X, 1 = Y, 2 = Z). */
-static float3x3 axis_rotation(const int axis, const float angle)
+static float3x3 mc_axis_rotation(const int axis, const float angle)
 {
   float3 axis_vec(0.0f);
   axis_vec[axis] = 1.0f;
@@ -392,7 +417,7 @@ static float3x3 axis_rotation(const int axis, const float angle)
  * Euler gimbal axes: column `i` is the rotation axis of `eul[i]` in the frame the Euler rotation
  * is applied in. Same result as the old eulO_to_gimbal_axis().
  */
-static float3x3 euler_gimbal_axes(const float eul[3], const short rotmode)
+static float3x3 mc_euler_gimbal_axes(const float eul[3], const short rotmode)
 {
   /* Axis application order, indexed by rotmode (ROT_MODE_XYZ == 1 ... ROT_MODE_ZYX == 6). */
   static const int order[7][3] = {
@@ -404,8 +429,8 @@ static float3x3 euler_gimbal_axes(const float eul[3], const short rotmode)
   e1[p[1]] = 1.0f;
   e2[p[2]] = 1.0f;
 
-  const float3x3 r1 = axis_rotation(p[1], eul[p[1]]);
-  const float3x3 r2 = axis_rotation(p[2], eul[p[2]]);
+  const float3x3 r1 = mc_axis_rotation(p[1], eul[p[1]]);
+  const float3x3 r2 = mc_axis_rotation(p[2], eul[p[2]]);
 
   float3x3 g = float3x3::identity();
   g[p[0]] = r2 * (r1 * e0); /* first axis: local */
@@ -414,12 +439,12 @@ static float3x3 euler_gimbal_axes(const float eul[3], const short rotmode)
   return g;
 }
 
-static FrameData capture_pose_channel(const Object *ob_eval,
+static MCFrameData mc_capture_pose_channel(const Object *ob_eval,
                                       const bPoseChannel *pchan,
-                                      const BoneInfo &info,
+                                      const MCBoneInfo &info,
                                       const bool is_keyframe)
 {
-  FrameData fd;
+  MCFrameData fd;
   fd.is_keyframe = is_keyframe;
 
   const bPoseChannel *pe = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
@@ -428,7 +453,7 @@ static FrameData capture_pose_channel(const Object *ob_eval,
   }
 
   const float4x4 &obmat = ob_eval->object_to_world();
-  const float3x3 ob_rot = normalized_axes(float3x3(obmat));
+  const float3x3 ob_rot = mc_normalized_axes(float3x3(obmat));
 
   fd.head = math::transform_point(obmat, float3(pe->pose_head));
   fd.tail = math::transform_point(obmat, float3(pe->pose_tail));
@@ -438,12 +463,12 @@ static FrameData capture_pose_channel(const Object *ob_eval,
   if (pe->parent) {
     local = float3x3(float4x4(pe->parent->pose_mat)) * local;
   }
-  const float3x3 gimbal_local = is_euler(pe) ? euler_gimbal_axes(pe->eul, pe->rotmode) :
+  const float3x3 gimbal_local = mc_is_euler(pe) ? mc_euler_gimbal_axes(pe->eul, pe->rotmode) :
                                                float3x3::identity();
   const float3x3 gimbal = local * gimbal_local;
 
-  fd.gimbal = normalized_axes(ob_rot * normalized_axes(gimbal));
-  fd.local = normalized_axes(ob_rot * normalized_axes(local));
+  fd.gimbal = mc_normalized_axes(ob_rot * mc_normalized_axes(gimbal));
+  fd.local = mc_normalized_axes(ob_rot * mc_normalized_axes(local));
   return fd;
 }
 
@@ -452,7 +477,7 @@ static FrameData capture_pose_channel(const Object *ob_eval,
  * If this does not compile in your tree, grep `fcurves_all|fcurves_for` in
  * source/blender/animrig/ANIM_action*.hh and change only this function.
  */
-static Vector<FCurve *> object_fcurves(Object *ob)
+static Vector<FCurve *> mc_object_fcurves(Object *ob)
 {
   Vector<FCurve *> result;
   if (ob->adt && ob->adt->action) {
@@ -461,10 +486,10 @@ static Vector<FCurve *> object_fcurves(Object *ob)
   return result;
 }
 
-static std::vector<float> collect_key_times(Object *ob)
+static std::vector<float> mc_collect_key_times(Object *ob)
 {
   std::vector<float> times;
-  for (FCurve *fcu : object_fcurves(ob)) {
+  for (FCurve *fcu : mc_object_fcurves(ob)) {
     if (fcu->totvert > 0) {
       for (int i = 0; i < fcu->totvert; i++) {
         times.push_back(fcu->bezt[i].vec[1][0]);
@@ -482,7 +507,7 @@ static std::vector<float> collect_key_times(Object *ob)
  * \{ */
 
 /** d(curve value at `frame`) / d(parameter), by central differences. */
-static double curve_derivative(CurveSegment &seg, const int key, const int xy, const float frame)
+static double mc_curve_derivative(MCCurveSegment &seg, const int key, const int xy, const float frame)
 {
   BezTriple &bezt = seg.fcu->bezt[seg.key_idx[key]];
   const int tangent = (seg.key_num == 1) ? 1 : (key == 0 ? 2 : 0);
@@ -497,26 +522,26 @@ static double curve_derivative(CurveSegment &seg, const int key, const int xy, c
   return double(c1 - c2) / double(2.0f * dt);
 }
 
-static void find_segments(
-    SegVec &segs, const CurveKind kind, Object *ob, bPoseChannel *pchan, const float frame)
+static void mc_find_segments(
+    MCSegVec &segs, const MCCurveKind kind, Object *ob, bPoseChannel *pchan, const float frame)
 {
   if (!ob->adt) {
     return;
   }
 
-  PointerRNA ptr = pose_bone_ptr(ob, pchan);
+  PointerRNA ptr = mc_pose_bone_ptr(ob, pchan);
   const bool limit_rot[3] = {RNA_boolean_get(&ptr, "use_limit_rot_x"),
                              RNA_boolean_get(&ptr, "use_limit_rot_y"),
                              RNA_boolean_get(&ptr, "use_limit_rot_z")};
   const bool limit_pos[3] = {RNA_boolean_get(&ptr, "use_limit_pos_x"),
                              RNA_boolean_get(&ptr, "use_limit_pos_y"),
                              RNA_boolean_get(&ptr, "use_limit_pos_z")};
-  const bool *limit = (kind == CurveKind::Location) ? limit_pos : limit_rot;
+  const bool *limit = (kind == MCCurveKind::Location) ? limit_pos : limit_rot;
 
   const std::string path = std::string("pose.bones[\"") + pchan->name + "\"]." +
-                           ((kind == CurveKind::Location) ? "location" : "rotation_euler");
+                           ((kind == MCCurveKind::Location) ? "location" : "rotation_euler");
 
-  for (FCurve *fcu : object_fcurves(ob)) {
+  for (FCurve *fcu : mc_object_fcurves(ob)) {
     if (fcu->rna_path() != StringRef(path)) {
       continue;
     }
@@ -528,7 +553,7 @@ static void find_segments(
     for (int i = 0; i < fcu->totvert; i++) {
       const float key_time = fcu->bezt[i].vec[1][0];
       if (key_time == frame) {
-        CurveSegment seg;
+        MCCurveSegment seg;
         seg.ob_name = ob->id.name;
         seg.pchan_name = pchan->name;
         seg.fcu = fcu;
@@ -540,7 +565,7 @@ static void find_segments(
       }
       if (key_time > frame) {
         if (i > 0) {
-          CurveSegment seg;
+          MCCurveSegment seg;
           seg.ob_name = ob->id.name;
           seg.pchan_name = pchan->name;
           seg.fcu = fcu;
@@ -557,10 +582,10 @@ static void find_segments(
 }
 
 /** Every FCurve segment that can influence this point (the bone and all its parents). */
-static SegVec all_segments(const bContext *C, const FramePoint &pt)
+static MCSegVec mc_all_segments(const bContext *C, const MCFramePoint &pt)
 {
-  SegVec segs;
-  Object *ob = find_object(C, pt.ob_name);
+  MCSegVec segs;
+  Object *ob = mc_find_object(C, pt.ob_name);
   if (!ob || !ob->pose) {
     return segs;
   }
@@ -569,18 +594,18 @@ static SegVec all_segments(const bContext *C, const FramePoint &pt)
     return segs;
   }
 
-  if (pt.type == PointType::Tail && is_euler(pchan)) {
-    find_segments(segs, CurveKind::RotationEuler, ob, pchan, pt.frame);
+  if (pt.type == MCPointType::Tail && mc_is_euler(pchan)) {
+    mc_find_segments(segs, MCCurveKind::RotationEuler, ob, pchan, pt.frame);
   }
-  if (!is_connected(ob, pchan)) {
-    find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
+  if (!mc_is_connected(ob, pchan)) {
+    mc_find_segments(segs, MCCurveKind::Location, ob, pchan, pt.frame);
   }
   for (bPoseChannel *cp = pchan->parent; cp; cp = cp->parent) {
-    if (is_euler(cp)) {
-      find_segments(segs, CurveKind::RotationEuler, ob, cp, pt.frame);
+    if (mc_is_euler(cp)) {
+      mc_find_segments(segs, MCCurveKind::RotationEuler, ob, cp, pt.frame);
     }
-    if (!is_connected(ob, cp)) {
-      find_segments(segs, CurveKind::Location, ob, cp, pt.frame);
+    if (!mc_is_connected(ob, cp)) {
+      mc_find_segments(segs, MCCurveKind::Location, ob, cp, pt.frame);
     }
   }
   std::sort(segs.begin(), segs.end());
@@ -588,10 +613,10 @@ static SegVec all_segments(const bContext *C, const FramePoint &pt)
 }
 
 /** Segments the user is actually "grabbing" (limited by the IK chain length setting). */
-static SegVec primary_segments(const bContext *C, const FramePoint &pt)
+static MCSegVec mc_primary_segments(const bContext *C, const MCFramePoint &pt)
 {
-  SegVec segs;
-  Object *ob = find_object(C, pt.ob_name);
+  MCSegVec segs;
+  Object *ob = mc_find_object(C, pt.ob_name);
   if (!ob || !ob->pose) {
     return segs;
   }
@@ -599,19 +624,19 @@ static SegVec primary_segments(const bContext *C, const FramePoint &pt)
   if (!pchan) {
     return segs;
   }
-  PointerRNA ptr = pose_bone_ptr(ob, pchan);
+  PointerRNA ptr = mc_pose_bone_ptr(ob, pchan);
   const int depth_limit = RNA_int_get(&ptr, "ik_chain_length");
 
-  if (pt.type == PointType::Head) {
-    if (!is_connected(ob, pchan)) {
-      find_segments(segs, CurveKind::Location, ob, pchan, pt.frame);
+  if (pt.type == MCPointType::Head) {
+    if (!mc_is_connected(ob, pchan)) {
+      mc_find_segments(segs, MCCurveKind::Location, ob, pchan, pt.frame);
     }
   }
   else {
     int depth = 0;
     for (bPoseChannel *cp = pchan; cp; cp = cp->parent) {
-      if (is_euler(cp)) {
-        find_segments(segs, CurveKind::RotationEuler, ob, cp, pt.frame);
+      if (mc_is_euler(cp)) {
+        mc_find_segments(segs, MCCurveKind::RotationEuler, ob, cp, pt.frame);
       }
       depth++;
       if (depth_limit != 0 && depth >= depth_limit) {
@@ -623,21 +648,21 @@ static SegVec primary_segments(const bContext *C, const FramePoint &pt)
   return segs;
 }
 
-static SegVec seg_union(const SegVec &a, const SegVec &b)
+static MCSegVec mc_seg_union(const MCSegVec &a, const MCSegVec &b)
 {
-  SegVec r;
+  MCSegVec r;
   std::set_union(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(r));
   return r;
 }
-static SegVec seg_difference(const SegVec &a, const SegVec &b)
+static MCSegVec mc_seg_difference(const MCSegVec &a, const MCSegVec &b)
 {
-  SegVec r;
+  MCSegVec r;
   std::set_difference(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(r));
   return r;
 }
-static SegVec seg_intersection(const SegVec &a, const SegVec &b)
+static MCSegVec mc_seg_intersection(const MCSegVec &a, const MCSegVec &b)
 {
-  SegVec r;
+  MCSegVec r;
   std::set_intersection(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(r));
   return r;
 }
@@ -645,47 +670,54 @@ static SegVec seg_intersection(const SegVec &a, const SegVec &b)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Solver
+/** \name MCSolver
  * \{ */
 
-struct Target {
-  FramePoint pt;
+struct MCTarget {
+  MCFramePoint pt;
   float3 target = float3(0.0f);
-  SegVec all_segs;
-  SegVec pri_segs;
-  SegVec igr_segs;
+  MCSegVec all_segs;
+  MCSegVec pri_segs;
+  MCSegVec igr_segs;
 
-  Target(const bContext *C, const FramePoint &point, const float3 &target_pos)
+  MCTarget(const bContext *C, const MCFramePoint &point, const float3 &target_pos)
       : pt(point), target(target_pos)
   {
-    all_segs = all_segments(C, pt);
-    pri_segs = primary_segments(C, pt);
-    igr_segs = seg_difference(all_segs, pri_segs);
+    all_segs = mc_all_segments(C, pt);
+    pri_segs = mc_primary_segments(C, pt);
+    igr_segs = mc_seg_difference(all_segs, pri_segs);
   }
 };
 
-struct Solver {
+struct MCSolver {
   /** 1: relax points between two keyframes, 2: drag one point. */
   int mode = 0;
-  std::vector<Target> targets;
-  std::vector<Target> pins;
-  std::vector<Target> active_pins;
-  SegVec segs;
+  /** Target movement per unit of mouse movement (Bezier handles move the path 3/len as much). */
+  float drag_scale = 1.0f;
+  /** If set, the mouse delta is converted to world space at this depth (the dragged handle). */
+  bool use_zref = false;
+  float3 zref = float3(0.0f);
+  std::vector<MCTarget> targets;
+  std::vector<MCTarget> pins;
+  std::vector<MCTarget> active_pins;
+  MCSegVec segs;
 
   void reset()
   {
     mode = 0;
+    drag_scale = 1.0f;
+    use_zref = false;
     targets.clear();
     pins.clear();
     active_pins.clear();
     segs.clear();
   }
 
-  void add_target(const bContext *C, const FramePoint &pt, const float3 &target)
+  void add_target(const bContext *C, const MCFramePoint &pt, const float3 &target)
   {
     targets.emplace_back(C, pt, target);
   }
-  void add_pin(const bContext *C, const FramePoint &pt, const float3 &target)
+  void add_pin(const bContext *C, const MCFramePoint &pt, const float3 &target)
   {
     pins.emplace_back(C, pt, target);
   }
@@ -694,33 +726,33 @@ struct Solver {
   void update_target_interactive(const bContext *C, const wmEvent *event);
   void solve(bContext *C);
 };
-static Solver g_solver;
+static MCSolver g_solver;
 
-void Solver::end_add()
+void MCSolver::end_add()
 {
-  SegVec all;
-  SegVec ignored;
-  for (const Target &tar : targets) {
-    all = seg_union(all, tar.all_segs);
-    ignored = seg_union(ignored, tar.igr_segs);
+  MCSegVec all;
+  MCSegVec ignored;
+  for (const MCTarget &tar : targets) {
+    all = mc_seg_union(all, tar.all_segs);
+    ignored = mc_seg_union(ignored, tar.igr_segs);
   }
 
   /* Pins that sit in the parents of the dragged chain are pure constraints: ignore. */
   std::vector<bool> pin_disabled(pins.size(), false);
   for (size_t i = 0; i < pins.size(); i++) {
-    const SegVec &pin_all = pins[i].all_segs;
+    const MCSegVec &pin_all = pins[i].all_segs;
     if (std::includes(all.begin(), all.end(), pin_all.begin(), pin_all.end()) &&
         all.size() > pin_all.size())
     {
-      ignored = seg_union(ignored, pin_all);
+      ignored = mc_seg_union(ignored, pin_all);
       pin_disabled[i] = true;
     }
   }
 
-  SegVec total_primary;
-  for (Target &tar : targets) {
-    tar.pri_segs = seg_difference(tar.pri_segs, ignored);
-    total_primary = seg_union(total_primary, tar.pri_segs);
+  MCSegVec total_primary;
+  for (MCTarget &tar : targets) {
+    tar.pri_segs = mc_seg_difference(tar.pri_segs, ignored);
+    total_primary = mc_seg_union(total_primary, tar.pri_segs);
   }
   segs = total_primary;
 
@@ -729,18 +761,18 @@ void Solver::end_add()
     if (pin_disabled[i]) {
       continue;
     }
-    const SegVec reduced = seg_difference(pins[i].all_segs, ignored);
-    if (seg_intersection(all, reduced).empty()) {
+    const MCSegVec reduced = mc_seg_difference(pins[i].all_segs, ignored);
+    if (mc_seg_intersection(all, reduced).empty()) {
       pin_disabled[i] = true;
       continue;
     }
     /* "Rigid": rotations always, location only if the user is moving a head. */
-    SegVec rigid;
-    for (const CurveSegment &seg : reduced) {
-      if (seg.kind == CurveKind::RotationEuler) {
+    MCSegVec rigid;
+    for (const MCCurveSegment &seg : reduced) {
+      if (seg.kind == MCCurveKind::RotationEuler) {
         rigid.push_back(seg);
       }
-      else if (targets[0].pt.type == PointType::Head &&
+      else if (targets[0].pt.type == MCPointType::Head &&
                std::binary_search(total_primary.begin(), total_primary.end(), seg))
       {
         rigid.push_back(seg);
@@ -754,25 +786,30 @@ void Solver::end_add()
       active_pins.push_back(pins[i]);
     }
   }
-  for (const Target &pin : active_pins) {
-    segs = seg_union(segs, pin.pri_segs);
+  for (const MCTarget &pin : active_pins) {
+    segs = mc_seg_union(segs, pin.pri_segs);
   }
 }
 
-void Solver::update_target_interactive(const bContext *C, const wmEvent *event)
+void MCSolver::update_target_interactive(const bContext *C, const wmEvent *event)
 {
   const ARegion *region = CTX_wm_region(C);
-  const float3 ref_pos = point_position(targets[0].pt);
+  const float3 ref_pos = mc_point_position(targets[0].pt);
+  /* Depth used to convert the mouse delta to world space: the dragged handle, if any. */
+  const float3 depth_pos = use_zref ? zref : ref_pos;
   const float zfac = ED_view3d_calc_zfac(static_cast<const RegionView3D *>(region->regiondata),
-                                         ref_pos);
+                                         depth_pos);
   const float mval_delta[2] = {float(event->xy[0] - event->prev_xy[0]),
                                float(event->xy[1] - event->prev_xy[1])};
   float3 delta(0.0f);
   ED_view3d_win_to_delta(region, mval_delta, zfac, delta);
-  targets[0].target = ref_pos + delta;
+  if (use_zref) {
+    zref += delta;
+  }
+  targets[0].target = ref_pos + delta * drag_scale;
 }
 
-void Solver::solve(bContext *C)
+void MCSolver::solve(bContext *C)
 {
   if (segs.empty()) {
     return;
@@ -790,43 +827,43 @@ void Solver::solve(bContext *C)
                          const size_t i_s,
                          const Eigen::Vector3d &dir,
                          const float frame) {
-    CurveSegment &seg = segs[i_s];
+    MCCurveSegment &seg = segs[i_s];
     const int o = offset[i_s];
     if (seg.key_num == 1) {
       J.col(o) = dir;
       return;
     }
-    J.col(o + 0) = dir * curve_derivative(seg, 0, 0, frame);
-    J.col(o + 1) = dir * curve_derivative(seg, 0, 1, frame);
-    J.col(o + 2) = dir * curve_derivative(seg, 1, 0, frame);
-    J.col(o + 3) = dir * curve_derivative(seg, 1, 1, frame);
+    J.col(o + 0) = dir * mc_curve_derivative(seg, 0, 0, frame);
+    J.col(o + 1) = dir * mc_curve_derivative(seg, 0, 1, frame);
+    J.col(o + 2) = dir * mc_curve_derivative(seg, 1, 0, frame);
+    J.col(o + 3) = dir * mc_curve_derivative(seg, 1, 1, frame);
   };
 
-  /* Target Jacobians (3 x N each). */
+  /* MCTarget Jacobians (3 x N each). */
   std::vector<Eigen::Matrix3Xd> J(targets.size(), Eigen::Matrix3Xd::Zero(3, N));
   for (size_t t = 0; t < targets.size(); t++) {
-    const Target &tar = targets[t];
-    const float3 tar_pos = point_position(tar.pt);
+    const MCTarget &tar = targets[t];
+    const float3 tar_pos = mc_point_position(tar.pt);
     size_t i_ts = 0;
     for (size_t i_s = 0; i_s < segs.size() && i_ts < tar.pri_segs.size(); i_s++) {
       if (!(tar.pri_segs[i_ts] == segs[i_s])) {
         continue;
       }
       i_ts++;
-      const CurveSegment &seg = segs[i_s];
-      const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, tar.pt.frame);
+      const MCCurveSegment &seg = segs[i_s];
+      const MCFrameData &fd = mc_frame_data(seg.ob_name, seg.pchan_name, tar.pt.frame);
       const int axis = seg.fcu->array_index;
 
       Eigen::Vector3d dir = Eigen::Vector3d::Zero();
-      if (seg.kind == CurveKind::RotationEuler) {
+      if (seg.kind == MCCurveKind::RotationEuler) {
         /* Tail control only applies to chain rotation. */
-        if (tar.pt.type == PointType::Tail) {
-          dir = to_eigen(math::cross(fd.gimbal[axis], tar_pos - fd.head));
+        if (tar.pt.type == MCPointType::Tail) {
+          dir = mc_to_eigen(math::cross(fd.gimbal[axis], tar_pos - fd.head));
         }
       }
-      else if (tar.pt.type == PointType::Head && seg.pchan_name == tar.pt.pchan_name) {
+      else if (tar.pt.type == MCPointType::Head && seg.pchan_name == tar.pt.pchan_name) {
         /* Head control only applies to the selected bone's own location. */
-        dir = to_eigen(fd.local[axis]);
+        dir = mc_to_eigen(fd.local[axis]);
       }
       set_columns(J[t], i_s, dir, tar.pt.frame);
     }
@@ -844,19 +881,19 @@ void Solver::solve(bContext *C)
 
   Eigen::VectorXd c = Eigen::VectorXd::Zero(N);
   for (size_t t = 0; t < targets.size(); t++) {
-    float3 ds = targets[t].target - point_position(targets[t].pt);
+    float3 ds = targets[t].target - mc_point_position(targets[t].pt);
     if (mode == 1 && math::length(ds) > 0.01f) {
       ds = math::normalize(ds) * 0.01f;
     }
-    c += -2.0 * w1 * (J[t].transpose() * to_eigen(ds));
+    c += -2.0 * w1 * (J[t].transpose() * mc_to_eigen(ds));
   }
 
   /* Pin constraints: |pin.target - (pos + Jc x)|^2 <= eps. */
   std::vector<Eigen::Matrix3Xd> Jc;
   std::vector<Eigen::Vector3d> dP;
-  for (const Target &pin : active_pins) {
-    const float3 cur = point_position(pin.pt);
-    dP.push_back(to_eigen(pin.target - cur));
+  for (const MCTarget &pin : active_pins) {
+    const float3 cur = mc_point_position(pin.pt);
+    dP.push_back(mc_to_eigen(pin.target - cur));
 
     Eigen::Matrix3Xd jc = Eigen::Matrix3Xd::Zero(3, N);
     size_t i_ps = 0;
@@ -865,16 +902,16 @@ void Solver::solve(bContext *C)
         continue;
       }
       i_ps++;
-      const CurveSegment &seg = segs[i_s];
-      const FrameData &fd = frame_data(seg.ob_name, seg.pchan_name, pin.pt.frame);
+      const MCCurveSegment &seg = segs[i_s];
+      const MCFrameData &fd = mc_frame_data(seg.ob_name, seg.pchan_name, pin.pt.frame);
       const int axis = seg.fcu->array_index;
 
       Eigen::Vector3d dir = Eigen::Vector3d::Zero();
-      if (seg.kind == CurveKind::RotationEuler) {
-        dir = to_eigen(math::cross(fd.gimbal[axis], pin.target - fd.head));
+      if (seg.kind == MCCurveKind::RotationEuler) {
+        dir = mc_to_eigen(math::cross(fd.gimbal[axis], pin.target - fd.head));
       }
       else {
-        dir = to_eigen(fd.local[axis]);
+        dir = mc_to_eigen(fd.local[axis]);
       }
       set_columns(jc, i_s, dir, pin.pt.frame);
     }
@@ -882,10 +919,10 @@ void Solver::solve(bContext *C)
   }
 
   Eigen::VectorXd x = Eigen::VectorXd::Zero(N);
-  solve_qp(Q, c, Jc, dP, x);
+  mc_solve_qp(Q, c, Jc, dP, x);
 
   for (size_t i_s = 0; i_s < segs.size(); i_s++) {
-    CurveSegment &seg = segs[i_s];
+    MCCurveSegment &seg = segs[i_s];
     const int o = offset[i_s];
     if (seg.key_num == 1) {
       BezTriple &bezt = seg.fcu->bezt[seg.key_idx[0]];
@@ -905,14 +942,14 @@ void Solver::solve(bContext *C)
     }
   }
 
-  Object *ob = find_object(C, targets[0].pt.ob_name);
+  Object *ob = mc_find_object(C, targets[0].pt.ob_name);
   if (ob) {
     DEG_id_tag_update(&ob->id, ID_RECALC_ANIMATION);
     if (ob->adt && ob->adt->action) {
       DEG_id_tag_update(&ob->adt->action->id, ID_RECALC_ANIMATION);
     }
   }
-  G.is_updated = false;
+  g_mc.is_updated = false;
   ED_region_tag_redraw(CTX_wm_region(C));
 }
 
@@ -922,21 +959,23 @@ void Solver::solve(bContext *C)
 /** \name Drawing
  * \{ */
 
-static const uchar COL_RED[4] = {255, 0, 0, 255};
-static const uchar COL_GREEN[4] = {0, 255, 0, 255};
-static const uchar COL_BLUE[4] = {0, 0, 255, 255};
-static const uchar COL_YELLOW[4] = {255, 255, 0, 255};
-static const uchar COL_PURPLE[4] = {255, 0, 255, 255};
+static const uchar MC_COL_RED[4] = {255, 0, 0, 255};
+static const uchar MC_COL_GREEN[4] = {0, 255, 0, 255};
+static const uchar MC_COL_BLUE[4] = {0, 0, 255, 255};
+static const uchar MC_COL_YELLOW[4] = {255, 255, 0, 255};
+static const uchar MC_COL_PURPLE[4] = {255, 0, 255, 255};
+static const uchar MC_COL_HANDLE[4] = {255, 160, 0, 255};
+static const uchar MC_COL_HANDLE_LINE[4] = {255, 255, 255, 170};
 
-void MotionCurve::draw(const int select_id) const
+void MCCurve::draw(const int select_id) const
 {
   const bool selecting = (select_id != -1);
   if (selecting) {
     GPU_select_load_id(select_id);
   }
 
-  const uchar *col_start = is_highlight ? COL_GREEN : COL_YELLOW;
-  const uchar *col_end = is_highlight ? COL_BLUE : COL_PURPLE;
+  const uchar *col_start = is_highlight ? MC_COL_GREEN : MC_COL_YELLOW;
+  const uchar *col_end = is_highlight ? MC_COL_BLUE : MC_COL_PURPLE;
   const int num = int(points.size());
 
   if (num > 1) {
@@ -961,7 +1000,7 @@ void MotionCurve::draw(const int select_id) const
       uchar color[4];
       blend_color_interpolate_byte(color, col_start, col_end, float(i) / float(num - 1));
       immAttr4ubv(col, color);
-      immVertex3fv(pos, point_position(points[size_t(i)]));
+      immVertex3fv(pos, mc_point_position(points[size_t(i)]));
     }
     immEnd();
     immUnbindProgram();
@@ -983,35 +1022,107 @@ void MotionCurve::draw(const int select_id) const
 
     immBegin(GPU_PRIM_POINTS, uint(num));
     for (int i = 0; i < num; i++) {
-      const FramePoint &p = points[size_t(i)];
+      const MCFramePoint &p = points[size_t(i)];
       uchar color[4];
       blend_color_interpolate_byte(
           color, col_start, col_end, (num > 1) ? float(i) / float(num - 1) : 0.0f);
       const uchar *final_col = color;
 
       float point_size = 4.0f;
-      if (frame_data(p).is_keyframe) {
+      if (mc_frame_data(p).is_keyframe) {
         point_size = 8.0f;
       }
       if (i == highlight_pt && is_highlight) {
         point_size = 12.0f;
       }
-      if (G.pins.count(p)) {
-        final_col = COL_RED;
+      if (g_mc.pins.count(p)) {
+        final_col = MC_COL_RED;
         point_size = 20.0f;
       }
       if (selecting) {
-        point_size = 10.0f;
+        point_size = 10.0f; /* Larger pick target. */
       }
 
       immAttr4ubv(col, final_col);
       immAttr1f(size, point_size);
-      immVertex3fv(pos, point_position(p));
+      immVertex3fv(pos, mc_point_position(p));
     }
     immEnd();
     immUnbindProgram();
     GPU_program_point_size(false);
   }
+}
+
+void MCCurve::draw_handles(const int select_id, const int first_part, const int highlight_part) const
+{
+  const bool selecting = (select_id != -1);
+  const int num = int(handles.size());
+  if (num == 0) {
+    return;
+  }
+
+  if (!selecting) {
+    /* Tangent lines from the keyframes to their handles. */
+    GPU_blend(GPU_BLEND_ALPHA);
+    GPU_depth_mask(false);
+
+    GPUVertFormat *format = immVertexFormat();
+    const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    const uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
+    immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_SMOOTH_COLOR);
+
+    float viewport[4];
+    GPU_viewport_size_get_f(viewport);
+    immUniform2fv("viewportSize", &viewport[2]);
+    immUniform1f("lineWidth", 1.5f * U.pixelsize);
+
+    immBegin(GPU_PRIM_LINES, uint(num * 2));
+    for (const MCHandle &h : handles) {
+      immAttr4ubv(col, MC_COL_HANDLE_LINE);
+      immVertex3fv(pos, h.key_pos);
+      immAttr4ubv(col, MC_COL_HANDLE_LINE);
+      immVertex3fv(pos, h.pos);
+    }
+    immEnd();
+    immUnbindProgram();
+
+    GPU_depth_mask(true);
+    GPU_blend(GPU_BLEND_NONE);
+  }
+
+  GPU_program_point_size(true);
+
+  GPUVertFormat *format = immVertexFormat();
+  const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+  const uint size = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
+  const uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
+  immBindBuiltinProgram(GPU_SHADER_3D_POINT_VARYING_SIZE_VARYING_COLOR);
+
+  if (!selecting) {
+    immBegin(GPU_PRIM_POINTS, uint(num));
+  }
+  for (int i = 0; i < num; i++) {
+    const int part = first_part + i;
+    if (selecting) {
+      if (part > 255) {
+        break; /* Gizmo part ids are limited to 8 bits. */
+      }
+      GPU_select_load_id(select_id | part);
+      immBegin(GPU_PRIM_POINTS, 1);
+    }
+    const bool is_hover = (part == highlight_part);
+    immAttr4ubv(col, is_hover ? MC_COL_GREEN : MC_COL_HANDLE);
+    immAttr1f(size, selecting ? 14.0f : (is_hover ? 14.0f : 9.0f));
+    immVertex3fv(pos, handles[size_t(i)].pos);
+    if (selecting) {
+      immEnd();
+    }
+  }
+  if (!selecting) {
+    immEnd();
+  }
+  immUnbindProgram();
+  GPU_program_point_size(false);
 }
 
 /** \} */
@@ -1020,50 +1131,114 @@ void MotionCurve::draw(const int select_id) const
 /** \name Cache baking (gizmo group refresh)
  * \{ */
 
-static void rebuild_curves(const Vector<PointerRNA> &selected)
+/**
+ * Spatial Bezier handles of the motion path at every keyframe ("Handles" mode).
+ *
+ * The velocity at a key is estimated from the baked frames (one sided, second order). A cubic
+ * Bezier through two keys with these velocities has its control points at `key +- v * len / 3`.
+ */
+static void mc_build_handles(MCCurve &curve)
 {
-  G.curves.clear();
+  curve.handles.clear();
+  if (curve.points.size() < 2) {
+    return;
+  }
+
+  const MCFramePoint &ref = curve.points.front();
+  auto pos_at = [&](const float frame) {
+    MCFramePoint p = ref;
+    p.frame = frame;
+    return mc_point_position(p);
+  };
+
+  std::vector<float> key_frames;
+  for (const MCFramePoint &p : curve.points) {
+    if (mc_frame_data(p).is_keyframe) {
+      key_frames.push_back(p.frame);
+    }
+  }
+
+  for (size_t k = 0; k + 1 < key_frames.size(); k++) {
+    const float fa = key_frames[k];
+    const float fb = key_frames[k + 1];
+    const float len = fb - fa;
+    if (len < 2.0f) {
+      continue; /* No frame strictly inside the segment that could be driven. */
+    }
+    const float3 pa = pos_at(fa);
+    const float3 pb = pos_at(fb);
+
+    const float3 v_out = (pos_at(fa + 1.0f) * 4.0f - pa * 3.0f - pos_at(fa + 2.0f)) * 0.5f;
+    const float3 v_in = (pb * 3.0f - pos_at(fb - 1.0f) * 4.0f + pos_at(fb - 2.0f)) * 0.5f;
+
+    MCHandle h_out;
+    h_out.key_frame = fa;
+    h_out.drag_frame = fa + 1.0f;
+    h_out.segment_len = len;
+    h_out.is_out = true;
+    h_out.key_pos = pa;
+    h_out.pos = pa + v_out * (len / 3.0f);
+    curve.handles.push_back(h_out);
+
+    MCHandle h_in;
+    h_in.key_frame = fb;
+    h_in.drag_frame = fb - 1.0f;
+    h_in.segment_len = len;
+    h_in.is_out = false;
+    h_in.key_pos = pb;
+    h_in.pos = pb - v_in * (len / 3.0f);
+    curve.handles.push_back(h_in);
+  }
+}
+
+static void mc_rebuild_curves(const Vector<PointerRNA> &selected)
+{
+  g_mc.curves.clear();
   for (const PointerRNA &sel : selected) {
     Object *ob = reinterpret_cast<Object *>(sel.owner_id);
     bPoseChannel *pchan = static_cast<bPoseChannel *>(sel.data);
     if (!ob || !pchan) {
       continue;
     }
-    const auto &bone_frames = G.frames[ob->id.name][pchan->name];
+    const auto &bone_frames = g_mc.frames[ob->id.name][pchan->name];
     if (bone_frames.empty()) {
       continue;
     }
 
-    PointerRNA ptr = pose_bone_ptr(ob, pchan);
+    PointerRNA ptr = mc_pose_bone_ptr(ob, pchan);
     const bool show_head = RNA_boolean_get(&ptr, "show_head_curve");
     const bool show_tail = RNA_boolean_get(&ptr, "show_tail_curve");
     /* Connected bones share their head with the parent's tail: only draw the tail. */
-    const int num_curves = is_connected(ob, pchan) ? 1 : 2;
+    const int num_curves = mc_is_connected(ob, pchan) ? 1 : 2;
 
     for (int i_curve = 0; i_curve < num_curves; i_curve++) {
-      const PointType type = (i_curve == 0) ? PointType::Tail : PointType::Head;
-      if ((type == PointType::Tail && !show_tail) || (type == PointType::Head && !show_head)) {
+      const MCPointType type = (i_curve == 0) ? MCPointType::Tail : MCPointType::Head;
+      if ((type == MCPointType::Tail && !show_tail) || (type == MCPointType::Head && !show_head)) {
         continue;
       }
 
-      MotionCurve curve;
+      MCCurve curve;
       curve.ob_name = ob->id.name;
       curve.pchan_name = pchan->name;
       for (const auto &item : bone_frames) {
-        FramePoint p;
+        MCFramePoint p;
         p.ob_name = curve.ob_name;
         p.pchan_name = curve.pchan_name;
         p.frame = item.first;
         p.type = type;
         /* Skip frames where the bone does not move (keeps the path light). */
         if (!curve.points.empty() &&
-            point_position(curve.points.back()) == point_position(p))
+            mc_point_position(curve.points.back()) == mc_point_position(p) &&
+            !mc_frame_data(p).is_keyframe)
         {
           continue;
         }
         curve.points.push_back(p);
       }
-      G.curves.push_back(curve);
+      if (g_mc.mode == int(MCMode::Handles)) {
+        mc_build_handles(curve);
+      }
+      g_mc.curves.push_back(curve);
     }
   }
 }
@@ -1076,16 +1251,19 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   /* The "range" tool property changes the baked window: detect it here. */
   int range = 1;
+  int mode = int(MCMode::Tangent);
   if (bToolRef *tref = WM_toolsystem_ref_from_context(C)) {
     PointerRNA gzg_ptr;
     WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgroup->type, &gzg_ptr);
     range = std::max(RNA_int_get(&gzg_ptr, "range"), 1);
+    mode = RNA_enum_get(&gzg_ptr, "mode");
   }
-  if (range != G.last_range) {
-    G.last_range = range;
-    G.is_updated = false;
+  if (range != g_mc.last_range || mode != g_mc.mode) {
+    g_mc.last_range = range;
+    g_mc.mode = mode;
+    g_mc.is_updated = false;
   }
-  if (G.is_updated) {
+  if (g_mc.is_updated) {
     return;
   }
 
@@ -1096,9 +1274,9 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   for (const PointerRNA &sel : selected) {
     objects.insert(reinterpret_cast<Object *>(sel.owner_id));
   }
-  G.frames.clear();
+  g_mc.frames.clear();
   if (objects.empty()) {
-    G.curves.clear();
+    g_mc.curves.clear();
     return;
   }
 
@@ -1108,7 +1286,7 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     if (!ob || !ob->pose) {
       continue;
     }
-    const std::vector<float> keys = collect_key_times(ob);
+    const std::vector<float> keys = mc_collect_key_times(ob);
     if (keys.empty() || float(cfra_saved) < keys.front() || float(cfra_saved) > keys.back()) {
       continue;
     }
@@ -1128,9 +1306,9 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     const int end = int(keys[size_t(last_key)]);
 
     /* Static per-bone data: read once instead of per frame. */
-    std::map<std::string, BoneInfo> bone_info;
+    std::map<std::string, MCBoneInfo> bone_info;
     for (bPoseChannel &pchan : ob->pose->chanbase) {
-      bone_info[pchan.name] = read_bone_info(ob, &pchan);
+      bone_info[pchan.name] = mc_read_bone_info(ob, &pchan);
     }
 
     /* Scratch depsgraph containing only this object. */
@@ -1154,7 +1332,7 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
         continue;
       }
       for (bPoseChannel &pchan : ob->pose->chanbase) {
-        G.frames[ob->id.name][pchan.name][float(frame)] = capture_pose_channel(
+        g_mc.frames[ob->id.name][pchan.name][float(frame)] = mc_capture_pose_channel(
             ob_eval, &pchan, bone_info[pchan.name], is_key);
       }
     }
@@ -1162,8 +1340,8 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   }
   scene->r.cfra = cfra_saved;
 
-  rebuild_curves(selected);
-  G.is_updated = true;
+  mc_rebuild_curves(selected);
+  g_mc.is_updated = true;
 }
 
 /** \} */
@@ -1173,7 +1351,7 @@ static void motion_curve_refresh(const bContext *C, wmGizmoGroup *gzgroup)
  * \{ */
 
 /** Index of the curve point at (or just before) `cfra`. */
-static int point_index_at_frame(const MotionCurve &curve, const float cfra)
+static int mc_point_index_at_frame(const MCCurve &curve, const float cfra)
 {
   int result = 0;
   for (int i = 0; i < int(curve.points.size()); i++) {
@@ -1188,7 +1366,7 @@ static int point_index_at_frame(const MotionCurve &curve, const float cfra)
   return result;
 }
 
-static int point_index_nearest(const ARegion *region, const MotionCurve &curve, const int mval[2])
+static int mc_point_index_nearest(const ARegion *region, const MCCurve &curve, const int mval[2])
 {
   const float2 mouse_ss = float2(float(mval[0]), float(mval[1]));
   float best = std::numeric_limits<float>::max();
@@ -1196,7 +1374,7 @@ static int point_index_nearest(const ARegion *region, const MotionCurve &curve, 
   for (int i = 0; i < int(curve.points.size()); i++) {
     float co_ss_arr[2];
     ED_view3d_project_float_global(
-        region, point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
+        region, mc_point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
     const float2 co_ss = float2(co_ss_arr[0], co_ss_arr[1]);
     const float dist = math::distance_squared(co_ss, mouse_ss);
     if (dist < best) {
@@ -1208,15 +1386,15 @@ static int point_index_nearest(const ARegion *region, const MotionCurve &curve, 
 }
 
 /** Point under the playhead, positioned between the surrounding stored points. */
-static FramePoint selected_point_at_frame(const MotionCurve &curve, const float cfra)
+static MCFramePoint mc_selected_point_at_frame(const MCCurve &curve, const float cfra)
 {
-  const int i = point_index_at_frame(curve, cfra);
-  FramePoint sel = curve.points[size_t(i)];
+  const int i = mc_point_index_at_frame(curve, cfra);
+  MCFramePoint sel = curve.points[size_t(i)];
   if (cfra <= sel.frame) {
     return sel;
   }
   if (i < int(curve.points.size()) - 1) {
-    const FramePoint &next = curve.points[size_t(i) + 1];
+    const MCFramePoint &next = curve.points[size_t(i) + 1];
     sel.frame = (cfra >= next.frame) ? next.frame - 1.0f : cfra;
   }
   else {
@@ -1225,21 +1403,115 @@ static FramePoint selected_point_at_frame(const MotionCurve &curve, const float 
   return sel;
 }
 
-static void gizmo_setup(wmGizmo *gz)
+static void mc_gizmo_setup(wmGizmo *gz)
 {
   WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_MODAL | WM_GIZMO_EVENT_HANDLE_ALL, true);
 }
 
-static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
+/** Resolves a gizmo part index (>= number of curves) to its curve and handle. */
+static bool mc_find_handle(const int part, MCCurve **r_curve, const MCHandle **r_handle)
 {
-  Scene *scene = CTX_data_scene(C);
-  if (gz->highlight_part < 0 || gz->highlight_part >= int(G.curves.size())) {
+  int index = part - int(g_mc.curves.size());
+  for (MCCurve &curve : g_mc.curves) {
+    if (index < int(curve.handles.size())) {
+      *r_curve = &curve;
+      *r_handle = &curve.handles[size_t(index)];
+      return true;
+    }
+    index -= int(curve.handles.size());
+  }
+  return false;
+}
+
+/**
+ * Dragging a handle moves the frame next to its keyframe: that position is
+ * `key +- velocity`, and the handle sits at `key +- velocity * len / 3`, hence the 3 / len scale.
+ */
+static wmOperatorStatus mc_handle_invoke(bContext *C, wmGizmo *gz)
+{
+  MCCurve *curve = nullptr;
+  const MCHandle *handle = nullptr;
+  if (!mc_find_handle(gz->highlight_part, &curve, &handle)) {
     return OPERATOR_PASS_THROUGH;
   }
-  MotionCurve &curve = G.curves[size_t(gz->highlight_part)];
-  Object *ob = find_object(C, curve.ob_name);
+  Object *ob = mc_find_object(C, curve->ob_name);
   if (!ob || !ob->adt || !ob->adt->action) {
-    G.is_updated = false;
+    return OPERATOR_FINISHED;
+  }
+
+  MCFramePoint pt = curve->points.front();
+  pt.frame = handle->drag_frame;
+  g_mc.selected = pt;
+
+  g_solver.reset();
+  g_solver.mode = 2;
+  g_solver.drag_scale = 3.0f / std::max(handle->segment_len, 1.0f);
+  g_solver.use_zref = true;
+  g_solver.zref = handle->pos;
+  g_solver.add_target(C, pt, mc_point_position(pt));
+  for (const MCFramePoint &pin : g_mc.pins) {
+    g_solver.add_pin(C, pin, pin.cached_pos);
+  }
+  g_solver.end_add();
+  g_solver.solve(C);
+  return OPERATOR_RUNNING_MODAL;
+}
+
+/**
+ * Timing manipulation (section 3.4 of the paper): scale the X extent of the tangents of the
+ * segments around the picked frame `t` by `sigma` frames, weighted by where `t` sits in the segment.
+ */
+static void mc_apply_timing(bContext *C, const float sigma)
+{
+  const float t = g_mc.timing_pt.frame;
+  for (MCCurveSegment &seg : g_mc.timing_segs) {
+    if (seg.key_num != 2) {
+      continue;
+    }
+    BezTriple &b0 = seg.fcu->bezt[seg.key_idx[0]];
+    BezTriple &b1 = seg.fcu->bezt[seg.key_idx[1]];
+    const float t0 = b0.vec[1][0];
+    const float t1 = b1.vec[1][0];
+    const float len = t1 - t0;
+    if (len <= 0.0f) {
+      continue;
+    }
+    const float w = std::clamp((t - t0) / len, 0.0f, 1.0f);
+    const float theta_out = b0.vec[2][0] - t0; /* theta^X of key k, outgoing. */
+    const float theta_in = t1 - b1.vec[0][0];  /* theta^X of key k+1, incoming. */
+
+    b0.h1 = b0.h2 = HD_FREE;
+    b1.h1 = b1.h2 = HD_FREE;
+    /* Clamped to [0, len] so the interpolation stays injective (equation 7 of the paper). */
+    b0.vec[2][0] = t0 + std::clamp(theta_out + sigma * w, 0.0f, len);
+    b1.vec[0][0] = t1 - std::clamp(theta_in + sigma * (1.0f - w), 0.0f, len);
+  }
+
+  Object *ob = mc_find_object(C, g_mc.timing_pt.ob_name);
+  if (ob) {
+    DEG_id_tag_update(&ob->id, ID_RECALC_ANIMATION);
+    if (ob->adt && ob->adt->action) {
+      DEG_id_tag_update(&ob->adt->action->id, ID_RECALC_ANIMATION);
+    }
+  }
+  g_mc.is_updated = false;
+  ED_region_tag_redraw(CTX_wm_region(C));
+}
+
+static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
+{
+  Scene *scene = CTX_data_scene(C);
+  if (gz->highlight_part < 0) {
+    return OPERATOR_PASS_THROUGH;
+  }
+  if (gz->highlight_part >= int(g_mc.curves.size())) {
+    return mc_handle_invoke(C, gz); /* "Handles" mode: the part is a Bezier handle. */
+  }
+  g_mc.timing_active = false;
+  MCCurve &curve = g_mc.curves[size_t(gz->highlight_part)];
+  Object *ob = mc_find_object(C, curve.ob_name);
+  if (!ob || !ob->adt || !ob->adt->action) {
+    g_mc.is_updated = false;
     return OPERATOR_FINISHED;
   }
 
@@ -1248,27 +1520,45 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
   const bool use_alt = (event->modifier & KM_ALT) != 0;
 
   /* Drop pins whose bone/object no longer exists. */
-  for (auto it = G.pins.begin(); it != G.pins.end();) {
-    Object *pin_ob = find_object(C, it->ob_name);
+  for (auto it = g_mc.pins.begin(); it != g_mc.pins.end();) {
+    Object *pin_ob = mc_find_object(C, it->ob_name);
     bool found = false;
     if (pin_ob && pin_ob->pose) {
       found = BKE_pose_channel_find_name(pin_ob->pose, it->pchan_name.c_str()) != nullptr;
     }
-    it = found ? std::next(it) : G.pins.erase(it);
+    it = found ? std::next(it) : g_mc.pins.erase(it);
   }
 
-  FramePoint pt;
+  MCFramePoint pt;
   if (use_ctrl || use_alt) {
-    pt = curve.points[size_t(point_index_nearest(CTX_wm_region(C), curve, event->mval))];
+    pt = curve.points[size_t(mc_point_index_nearest(CTX_wm_region(C), curve, event->mval))];
   }
   else {
-    pt = selected_point_at_frame(curve, float(scene->r.cfra));
+    pt = mc_selected_point_at_frame(curve, float(scene->r.cfra));
   }
-  G.selected = pt;
+  g_mc.selected = pt;
+
+  if (use_shift && use_alt) {
+    /* Timing: drag horizontally to scale the easing around the picked point. */
+    if (mc_frame_data(pt).is_keyframe) {
+      return OPERATOR_FINISHED;
+    }
+    g_mc.timing_segs = mc_primary_segments(C, pt);
+    bool has_segment = false;
+    for (const MCCurveSegment &seg : g_mc.timing_segs) {
+      has_segment = has_segment || seg.key_num == 2;
+    }
+    if (!has_segment) {
+      return OPERATOR_FINISHED;
+    }
+    g_mc.timing_pt = pt;
+    g_mc.timing_active = true;
+    return OPERATOR_RUNNING_MODAL;
+  }
 
   if (use_shift) {
     /* Relax the points between the surrounding keyframes onto a straight path. */
-    if (frame_data(pt).is_keyframe) {
+    if (mc_frame_data(pt).is_keyframe) {
       return OPERATOR_FINISHED;
     }
     g_solver.reset();
@@ -1276,13 +1566,13 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
     int i_last = 0;
     int i_cur = 0;
     for (int i = 0; i < int(curve.points.size()); i++) {
-      if (frame_data(curve.points[size_t(i)]).is_keyframe) {
+      if (mc_frame_data(curve.points[size_t(i)]).is_keyframe) {
         i_last = i_cur;
         i_cur = i;
       }
       if (curve.points[size_t(i_cur)].frame > pt.frame) {
-        const float3 start = point_position(curve.points[size_t(i_last)]);
-        const float3 end = point_position(curve.points[size_t(i_cur)]);
+        const float3 start = mc_point_position(curve.points[size_t(i_last)]);
+        const float3 end = mc_point_position(curve.points[size_t(i_cur)]);
         for (int x = i_last + 1; x < i_cur; x++) {
           const float t = float(x - i_last) / float(i_cur - i_last);
           g_solver.add_target(C, curve.points[size_t(x)], math::interpolate(start, end, t));
@@ -1293,7 +1583,7 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
     if (g_solver.targets.empty()) {
       return OPERATOR_FINISHED;
     }
-    for (const FramePoint &pin : G.pins) {
+    for (const MCFramePoint &pin : g_mc.pins) {
       g_solver.add_pin(C, pin, pin.cached_pos);
     }
     g_solver.end_add();
@@ -1301,14 +1591,14 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
   }
 
   if (use_ctrl) {
-    if (G.pins.count(pt)) {
-      G.pins.erase(pt);
+    if (g_mc.pins.count(pt)) {
+      g_mc.pins.erase(pt);
     }
     else {
-      pt.cached_pos = point_position(pt);
-      G.pins.insert(pt);
+      pt.cached_pos = mc_point_position(pt);
+      g_mc.pins.insert(pt);
     }
-    G.selected = pt;
+    g_mc.selected = pt;
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -1328,12 +1618,12 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
     return OPERATOR_FINISHED;
   }
 
-  /* Plain drag: only the point on the playhead can be edited. */
-  if (pt.frame == float(scene->r.cfra)) {
+  /* Plain drag ("Tangent" mode): only the point on the playhead can be edited. */
+  if (g_mc.mode == int(MCMode::Tangent) && pt.frame == float(scene->r.cfra)) {
     g_solver.reset();
     g_solver.mode = 2;
-    g_solver.add_target(C, pt, point_position(pt));
-    for (const FramePoint &pin : G.pins) {
+    g_solver.add_target(C, pt, mc_point_position(pt));
+    for (const MCFramePoint &pin : g_mc.pins) {
       g_solver.add_pin(C, pin, pin.cached_pos);
     }
     g_solver.end_add();
@@ -1343,27 +1633,34 @@ static wmOperatorStatus gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *ev
   return OPERATOR_FINISHED;
 }
 
-static wmOperatorStatus gizmo_modal(bContext *C,
-                                    wmGizmo *gz,
-                                    const wmEvent *event,
-                                    eWM_GizmoFlagTweak /*tweak_flag*/)
+static wmOperatorStatus mc_gizmo_modal(bContext *C,
+                                       wmGizmo *gz,
+                                       const wmEvent *event,
+                                       eWM_GizmoFlagTweak /*tweak_flag*/)
 {
-  if (gz->highlight_part < 0 || gz->highlight_part >= int(G.curves.size())) {
-    return OPERATOR_FINISHED;
+  if (g_mc.timing_active) {
+    /* 0.05 frames of tangent extent per pixel. */
+    const float sigma = float(event->xy[0] - event->prev_xy[0]) * 0.05f;
+    if (sigma != 0.0f) {
+      mc_apply_timing(C, sigma);
+    }
+    return OPERATOR_RUNNING_MODAL;
   }
-  const MotionCurve &curve = G.curves[size_t(gz->highlight_part)];
 
-  if (event->modifier & KM_CTRL) {
+  const bool is_curve_part = gz->highlight_part >= 0 &&
+                             gz->highlight_part < int(g_mc.curves.size());
+  if ((event->modifier & KM_CTRL) && is_curve_part) {
     /* Pin / unpin the whole curve, following the state of the picked point. */
-    if (G.pins.count(G.selected)) {
-      for (FramePoint p : curve.points) {
-        p.cached_pos = point_position(p);
-        G.pins.insert(p);
+    const MCCurve &curve = g_mc.curves[size_t(gz->highlight_part)];
+    if (g_mc.pins.count(g_mc.selected)) {
+      for (MCFramePoint p : curve.points) {
+        p.cached_pos = mc_point_position(p);
+        g_mc.pins.insert(p);
       }
     }
     else {
-      for (const FramePoint &p : curve.points) {
-        G.pins.erase(p);
+      for (const MCFramePoint &p : curve.points) {
+        g_mc.pins.erase(p);
       }
     }
     return OPERATOR_FINISHED;
@@ -1379,64 +1676,58 @@ static wmOperatorStatus gizmo_modal(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_exit(bContext *C, wmGizmo * /*gz*/, const bool cancel)
+static void mc_gizmo_exit(bContext *C, wmGizmo * /*gz*/, const bool cancel)
 {
+  g_mc.timing_active = false;
+  g_mc.timing_segs.clear();
   if (!cancel) {
     ED_undo_push(C, "Edit Motion Curve");
   }
 }
 
-static void gizmo_draw(const bContext *C, wmGizmo *gz)
+static void mc_gizmo_draw(const bContext *C, wmGizmo *gz)
 {
   const Scene *scene = CTX_data_scene(C);
-  const ARegion *region = CTX_wm_region(C);
-  const wmWindow *win = CTX_wm_window(C);
   const bool is_gizmo_highlight = (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
+  const int highlight_part = is_gizmo_highlight ? gz->highlight_part : -1;
+  int first_handle_part = int(g_mc.curves.size());
 
-  for (int i = 0; i < int(G.curves.size()); i++) {
-    MotionCurve &curve = G.curves[size_t(i)];
-    curve.is_highlight = is_gizmo_highlight && gz->highlight_part == i;
+  for (int i = 0; i < int(g_mc.curves.size()); i++) {
+    MCCurve &curve = g_mc.curves[size_t(i)];
+    curve.is_highlight = (highlight_part == i);
     if (curve.is_highlight) {
-      int idx = point_index_at_frame(curve, float(scene->r.cfra));
-      const wmEvent *ev = (win && win->runtime) ? win->runtime->eventstate : nullptr;
-      if (ev && (ev->modifier & (KM_ALT | KM_CTRL))) {
-        const int mval[2] = {ev->xy[0] - region->winrct.xmin, ev->xy[1] - region->winrct.ymin};
-        idx = point_index_nearest(region, curve, mval);
-      }
-      curve.highlight_pt = idx;
+      curve.highlight_pt = mc_point_index_at_frame(curve, float(scene->r.cfra));
     }
     curve.draw(-1);
+    curve.draw_handles(-1, first_handle_part, highlight_part);
+    first_handle_part += int(curve.handles.size());
   }
 }
 
-static void gizmo_draw_select(const bContext *C, wmGizmo *gz, const int select_id)
+static void mc_gizmo_draw_select(const bContext *C, wmGizmo *gz, const int select_id)
 {
   if (gz->state & WM_GIZMO_STATE_HIGHLIGHT) {
     ED_region_tag_redraw_editor_overlays(CTX_wm_region(C));
   }
-  for (int i = 0; i < int(G.curves.size()); i++) {
-    G.curves[size_t(i)].draw(select_id | i);
+  int first_handle_part = int(g_mc.curves.size());
+  for (int i = 0; i < int(g_mc.curves.size()); i++) {
+    g_mc.curves[size_t(i)].draw(select_id | i);
   }
-
-  /* first line of gizmo_draw_select */
-  printf("mc draw_select id=%d curves=%d\n", select_id, int(G.curves.size()));
-
-  /* in gizmo_draw, inside if (curve.is_highlight) */
-  printf("mc highlight part=%d\n", gz->highlight_part);
-
-  /* first line of gizmo_invoke */
-  printf("mc invoke mod=%d\n", int(event->modifier));
+  for (const MCCurve &curve : g_mc.curves) {
+    curve.draw_handles(select_id, first_handle_part, -1);
+    first_handle_part += int(curve.handles.size());
+  }
 }
 
 void POSE_GT_motion_curve_item(wmGizmoType *gzt)
 {
   gzt->idname = "POSE_GT_motion_curve_item";
-  gzt->setup = gizmo_setup;
-  gzt->draw = gizmo_draw;
-  gzt->draw_select = gizmo_draw_select;
-  gzt->invoke = gizmo_invoke;
-  gzt->modal = gizmo_modal;
-  gzt->exit = gizmo_exit;
+  gzt->setup = mc_gizmo_setup;
+  gzt->draw = mc_gizmo_draw;
+  gzt->draw_select = mc_gizmo_draw_select;
+  gzt->invoke = mc_gizmo_invoke;
+  gzt->modal = mc_gizmo_modal;
+  gzt->exit = mc_gizmo_exit;
   gzt->struct_size = sizeof(wmGizmo);
 }
 
@@ -1491,8 +1782,9 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
   gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
-  gzgt->setup = gzgroup_setup;
+  /* Press based tweak (any modifier): Shift/Ctrl/Alt + click must reach invoke() without a drag. */
   gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic;
+  gzgt->setup = gzgroup_setup;
   gzgt->refresh = motion_curve_refresh;
   gzgt->draw_prepare = gzgroup_draw_prepare;
   gzgt->message_subscribe = gzgroup_message_subscribe;
@@ -1502,6 +1794,25 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
   RNA_def_property_int_default(prop, 1);
   RNA_def_property_ui_text(
       prop, "Motion Curve Range", "Range of keyframes in both directions to gather anim data");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  static const EnumPropertyItem mode_items[] = {
+      {int(MCMode::Tangent),
+       "TANGENT",
+       0,
+       "Tangent",
+       "Drag points of the motion curve, the solver edits the animation curve tangents"},
+      {int(MCMode::Handles),
+       "HANDLES",
+       0,
+       "Handles",
+       "Edit the motion path with Bezier handles at every keyframe"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  prop = RNA_def_property(gzgt->srna, "mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, mode_items);
+  RNA_def_property_enum_default(prop, int(MCMode::Tangent));
+  RNA_def_property_ui_text(prop, "Mode", "How the motion curve is edited");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 }
 
@@ -1513,7 +1824,7 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
 
 static void frame_changed_cb(Main * /*bmain*/, PointerRNA ** /*pointers*/, int /*num*/, void * /*arg*/)
 {
-  G.is_updated = false;
+  g_mc.is_updated = false;
 }
 
 static bCallbackFuncStore frame_counter = {nullptr, nullptr, frame_changed_cb, nullptr, 0};
@@ -1522,7 +1833,6 @@ static wmOperatorStatus motion_curve_exec(bContext * /*C*/, wmOperator * /*op*/)
 {
   return OPERATOR_FINISHED;
 }
-
 
 /**
  * Not a real operator: called once at startup (see armature_ops.cc) to define the PoseBone
