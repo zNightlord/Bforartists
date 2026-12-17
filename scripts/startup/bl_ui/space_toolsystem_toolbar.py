@@ -1553,13 +1553,14 @@ class _defs_pose:
             props = tool.gizmo_group_properties("POSE_GGT_motion_curve")
             layout.use_property_split = True
             col = layout.column(align=True)
+            col.prop(props, "mode", expand=True)
             col.prop(props, "range", text="Range")
             pass
 
 
         return dict(
             idname="builtin.motion_curve",
-            label="Motion Curve",
+            label="Pose tool",
             description=(
                 "Motion curve description from space_toolsystem_toolbar.py"
             ),

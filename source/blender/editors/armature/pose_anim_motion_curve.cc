@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -57,6 +58,7 @@
 #include "BKE_fcurve.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
+#include "BKE_report.hh"
 #include "BKE_scene.hh"
 
 #include "ANIM_action.hh"
@@ -86,6 +88,14 @@
 #include "WM_types.hh"
 
 #include "armature_intern.hh"
+
+/* Set to 1 to log gizmo input to the console (useful when clicks seem to be ignored). */
+#define MC_DEBUG 1
+#if MC_DEBUG
+#  define MC_LOG(...) printf("[motion curve] " __VA_ARGS__)
+#else
+#  define MC_LOG(...) ((void)0)
+#endif
 
 namespace blender {
 
@@ -812,6 +822,7 @@ void MCSolver::update_target_interactive(const bContext *C, const wmEvent *event
 void MCSolver::solve(bContext *C)
 {
   if (segs.empty()) {
+    MC_LOG("solve: no segments\n");
     return;
   }
 
@@ -1366,15 +1377,26 @@ static int mc_point_index_at_frame(const MCCurve &curve, const float cfra)
   return result;
 }
 
-static int mc_point_index_nearest(const ARegion *region, const MCCurve &curve, const int mval[2])
+/**
+ * Index of the point closest to the mouse (region space), or -1 if none is within `max_dist`
+ * pixels. With `only_keyframes` the in-between frames are ignored.
+ */
+static int mc_point_index_nearest(const ARegion *region,
+                                  const MCCurve &curve,
+                                  const int mval[2],
+                                  const bool only_keyframes,
+                                  const float max_dist)
 {
   const float2 mouse_ss = float2(float(mval[0]), float(mval[1]));
-  float best = std::numeric_limits<float>::max();
-  int best_i = 0;
+  float best = max_dist * max_dist;
+  int best_i = -1;
   for (int i = 0; i < int(curve.points.size()); i++) {
+    const MCFramePoint &p = curve.points[size_t(i)];
+    if (only_keyframes && !mc_frame_data(p).is_keyframe) {
+      continue;
+    }
     float co_ss_arr[2];
-    ED_view3d_project_float_global(
-        region, mc_point_position(curve.points[size_t(i)]), co_ss_arr, V3D_PROJ_TEST_NOP);
+    ED_view3d_project_float_global(region, mc_point_position(p), co_ss_arr, V3D_PROJ_TEST_NOP);
     const float2 co_ss = float2(co_ss_arr[0], co_ss_arr[1]);
     const float dist = math::distance_squared(co_ss, mouse_ss);
     if (dist < best) {
@@ -1500,6 +1522,11 @@ static void mc_apply_timing(bContext *C, const float sigma)
 
 static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
 {
+  MC_LOG("invoke: part=%d curves=%d mode=%d modifier=%d\n",
+         gz->highlight_part,
+         int(g_mc.curves.size()),
+         g_mc.mode,
+         int(event->modifier));
   Scene *scene = CTX_data_scene(C);
   if (gz->highlight_part < 0) {
     return OPERATOR_PASS_THROUGH;
@@ -1531,7 +1558,17 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
 
   MCFramePoint pt;
   if (use_ctrl || use_alt) {
-    pt = curve.points[size_t(mc_point_index_nearest(CTX_wm_region(C), curve, event->mval))];
+    /* Pin (Ctrl) and jump to frame (Alt) only target keyframe dots. Timing (Shift+Alt) needs an
+     * in-between dot. Clicks that are not close to a suitable dot are passed through. */
+    const bool only_keyframes = !(use_shift && use_alt);
+    const float pick_radius = 20.0f * U.pixelsize;
+    const int i_pick = mc_point_index_nearest(
+        CTX_wm_region(C), curve, event->mval, only_keyframes, pick_radius);
+    MC_LOG("pick: keyframes_only=%d index=%d\n", int(only_keyframes), i_pick);
+    if (i_pick == -1) {
+      return OPERATOR_PASS_THROUGH;
+    }
+    pt = curve.points[size_t(i_pick)];
   }
   else {
     pt = mc_selected_point_at_frame(curve, float(scene->r.cfra));
@@ -1591,6 +1628,7 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
   }
 
   if (use_ctrl) {
+    MC_LOG("ctrl: toggle pin at frame %g\n", pt.frame);
     if (g_mc.pins.count(pt)) {
       g_mc.pins.erase(pt);
     }
@@ -1603,6 +1641,7 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
   }
 
   if (use_alt) {
+    MC_LOG("alt: jump to frame %g\n", pt.frame);
     /* Jump to the frame of the picked point. */
     if (scene->r.flag & SCER_SHOW_SUBFRAME) {
       scene->r.cfra = int(pt.frame);
@@ -1627,6 +1666,13 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
       g_solver.add_pin(C, pin, pin.cached_pos);
     }
     g_solver.end_add();
+    if (g_solver.segs.empty()) {
+      MC_LOG("drag: no animation curves drive this point\n");
+      BKE_report(CTX_wm_reports(C),
+                 RPT_WARNING,
+                 "Motion Curve: no Euler rotation or location curves drive this point");
+      return OPERATOR_FINISHED;
+    }
     g_solver.solve(C);
     return OPERATOR_RUNNING_MODAL;
   }
