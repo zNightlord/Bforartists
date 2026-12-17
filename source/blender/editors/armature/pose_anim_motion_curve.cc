@@ -1430,6 +1430,19 @@ static void mc_gizmo_setup(wmGizmo *gz)
   WM_gizmo_set_flag(gz, WM_GIZMO_DRAW_MODAL | WM_GIZMO_EVENT_HANDLE_ALL, true);
 }
 
+/** Region space position where the gizmo was pressed (drag events carry the current position). */
+static void mc_event_mval(const ARegion *region, const wmEvent *event, int r_mval[2])
+{
+  if (event->val == KM_CLICK_DRAG) {
+    r_mval[0] = event->prev_press_xy[0] - region->winrct.xmin;
+    r_mval[1] = event->prev_press_xy[1] - region->winrct.ymin;
+  }
+  else {
+    r_mval[0] = event->mval[0];
+    r_mval[1] = event->mval[1];
+  }
+}
+
 /** Resolves a gizmo part index (>= number of curves) to its curve and handle. */
 static bool mc_find_handle(const int part, MCCurve **r_curve, const MCHandle **r_handle)
 {
@@ -1556,14 +1569,17 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     it = found ? std::next(it) : g_mc.pins.erase(it);
   }
 
+  const ARegion *region = CTX_wm_region(C);
+  int mval[2];
+  mc_event_mval(region, event, mval);
+  const float pick_radius = 20.0f * U.pixelsize;
+
   MCFramePoint pt;
   if (use_ctrl || use_alt) {
     /* Pin (Ctrl) and jump to frame (Alt) only target keyframe dots. Timing (Shift+Alt) needs an
      * in-between dot. Clicks that are not close to a suitable dot are passed through. */
     const bool only_keyframes = !(use_shift && use_alt);
-    const float pick_radius = 20.0f * U.pixelsize;
-    const int i_pick = mc_point_index_nearest(
-        CTX_wm_region(C), curve, event->mval, only_keyframes, pick_radius);
+    const int i_pick = mc_point_index_nearest(region, curve, mval, only_keyframes, pick_radius);
     MC_LOG("pick: keyframes_only=%d index=%d\n", int(only_keyframes), i_pick);
     if (i_pick == -1) {
       return OPERATOR_PASS_THROUGH;
@@ -1571,7 +1587,11 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     pt = curve.points[size_t(i_pick)];
   }
   else {
-    pt = mc_selected_point_at_frame(curve, float(scene->r.cfra));
+    /* Plain press: the dot under the cursor, or the point on the playhead if none is close. */
+    const int i_hit = mc_point_index_nearest(region, curve, mval, false, pick_radius);
+    pt = (i_hit != -1) ? curve.points[size_t(i_hit)] :
+                         mc_selected_point_at_frame(curve, float(scene->r.cfra));
+    MC_LOG("press: dot=%d frame=%g playhead=%d\n", i_hit, pt.frame, scene->r.cfra);
   }
   g_mc.selected = pt;
 
@@ -1627,7 +1647,6 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     return OPERATOR_RUNNING_MODAL;
   }
 
-  MC_LOG("before ctrl");
   if (use_ctrl) {
     MC_LOG("ctrl: toggle pin at frame %g\n", pt.frame);
     if (g_mc.pins.count(pt)) {
@@ -1641,7 +1660,6 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     return OPERATOR_RUNNING_MODAL;
   }
 
-  MC_LOG("before alt");
   if (use_alt) {
     MC_LOG("alt: jump to frame %g\n", pt.frame);
     /* Jump to the frame of the picked point. */
@@ -1659,8 +1677,9 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     return OPERATOR_FINISHED;
   }
 
-  /* Plain drag ("Tangent" mode): only the point on the playhead can be edited. */
-  if (g_mc.mode == int(MCMode::Tangent) && pt.frame == float(scene->r.cfra)) {
+  /* Plain drag ("Tangent" mode): any in-between dot, or a keyframe dot on the playhead. */
+  const bool is_editable_dot = !mc_frame_data(pt).is_keyframe || pt.frame == float(scene->r.cfra);
+  if (g_mc.mode == int(MCMode::Tangent) && is_editable_dot) {
     g_solver.reset();
     g_solver.mode = 2;
     g_solver.add_target(C, pt, mc_point_position(pt));
@@ -1830,7 +1849,10 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
   gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  /* Press based tweak (any modifier): Shift/Ctrl/Alt + click must reach invoke() without a drag. */
+  /* Press based tweak: Ctrl/Alt/Shift + click must reach invoke() without a drag.
+   * (`..._maybe_drag` only fires on click-drag, plain clicks would never arrive.) */
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic;
   gzgt->setup = gzgroup_setup;
   gzgt->refresh = motion_curve_refresh;
   gzgt->draw_prepare = gzgroup_draw_prepare;
