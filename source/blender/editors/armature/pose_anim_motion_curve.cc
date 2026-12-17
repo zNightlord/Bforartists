@@ -1627,6 +1627,7 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     return OPERATOR_RUNNING_MODAL;
   }
 
+  MC_LOG("before ctrl");
   if (use_ctrl) {
     MC_LOG("ctrl: toggle pin at frame %g\n", pt.frame);
     if (g_mc.pins.count(pt)) {
@@ -1640,6 +1641,7 @@ static wmOperatorStatus mc_gizmo_invoke(bContext *C, wmGizmo *gz, const wmEvent 
     return OPERATOR_RUNNING_MODAL;
   }
 
+  MC_LOG("before alt");
   if (use_alt) {
     MC_LOG("alt: jump to frame %g\n", pt.frame);
     /* Jump to the frame of the picked point. */
@@ -1828,8 +1830,7 @@ void POSE_GGT_motion_curve(wmGizmoGroupType *gzgt)
   gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
-  /* Press based tweak (any modifier): Shift/Ctrl/Alt + click must reach invoke() without a drag. */
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic;
+  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
   gzgt->setup = gzgroup_setup;
   gzgt->refresh = motion_curve_refresh;
   gzgt->draw_prepare = gzgroup_draw_prepare;
