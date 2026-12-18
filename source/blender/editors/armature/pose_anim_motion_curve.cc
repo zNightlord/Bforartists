@@ -1433,7 +1433,7 @@ static void mc_gizmo_setup(wmGizmo *gz)
 /** Region space position where the gizmo was pressed (drag events carry the current position). */
 static void mc_event_mval(const ARegion *region, const wmEvent *event, int r_mval[2])
 {
-  if (event->val == KM_CLICK_DRAG) {
+  if (event->val == KM_PRESS_DRAG) {
     r_mval[0] = event->prev_press_xy[0] - region->winrct.xmin;
     r_mval[1] = event->prev_press_xy[1] - region->winrct.ymin;
   }
