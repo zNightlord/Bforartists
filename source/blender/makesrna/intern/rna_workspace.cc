@@ -158,6 +158,23 @@ static bToolRef *rna_WorkSpace_tools_from_space_sequencer(WorkSpace *workspace,
   key.mode = mode;
   return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
 }
+
+static bToolRef *rna_WorkSpace_tools_from_space_graph(WorkSpace *workspace, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_GRAPH;
+  key.mode = 0;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
+
+static bToolRef *rna_WorkSpace_tools_from_space_action(WorkSpace *workspace, int mode, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_ACTION;
+  key.mode = mode;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
+
 const EnumPropertyItem *rna_WorkSpace_tools_mode_itemf(bContext * /*C*/,
                                                        PointerRNA *ptr,
                                                        PropertyRNA * /*prop*/,
@@ -435,6 +452,23 @@ static void rna_def_workspace_tools(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_function_ui_description(func, "");
   parm = RNA_def_enum(
       func, "mode", rna_enum_space_sequencer_view_type_items, 0, "", "Sequencer view type");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_boolean(func, "create", false, "Create", "");
+  /* return type */
+  parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "from_space_graph", "rna_WorkSpace_tools_from_space_graph");
+  RNA_def_function_ui_description(func, "");
+  RNA_def_boolean(func, "create", false, "Create", "");
+  /* return type */
+  parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "from_space_action", "rna_WorkSpace_tools_from_space_action");
+  RNA_def_function_ui_description(func, "");
+  parm = RNA_def_enum(
+      func, "mode", rna_enum_space_action_mode_all_items, 0, "", "Action view type");
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */

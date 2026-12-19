@@ -340,6 +340,7 @@ enum eGraphEdit_Flag : int {
   /* show markers region */
   SIPO_SHOW_MARKERS = (1 << 16),
   SIPO_NO_DRAW_EXTRAPOLATION = (1 << 17),
+  SIPO_GIZMO_HIDE = (1 << 18),
 };
 ENUM_OPERATORS(eGraphEdit_Flag)
 

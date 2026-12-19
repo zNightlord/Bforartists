@@ -517,7 +517,7 @@ enum SpaceActionOverlays_Flag : int {
 ENUM_OPERATORS(SpaceActionOverlays_Flag);
 
 /* SpaceAction flag */
-enum eSAction_Flag : short {
+enum eSAction_Flag : uint16_t {
   /* during transform (only set for TimeSlide) */
   SACTION_MOVING = (1 << 0),
   /* show sliders */
@@ -545,6 +545,7 @@ enum eSAction_Flag : short {
   SACTION_SHOW_EXTREMES = (1 << 13),
   /* show markers region */
   SACTION_SHOW_MARKERS = (1 << 14),
+  SACTION_GIZMO_HIDE = (1 << 15),
 };
 ENUM_OPERATORS(eSAction_Flag);
 

@@ -7847,7 +7847,7 @@ static void rna_def_space_dopesheet(BlenderRNA *brna)
   RNA_def_struct_ui_text(srna, "Space Dope Sheet Editor", "Dope Sheet space data");
 
   rna_def_space_generic_show_region_toggles(srna,
-                                            (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) |
+                                            (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) | (1 << RGN_TYPE_TOOLS) |
                                                 (1 << RGN_TYPE_HUD) | (1 << RGN_TYPE_CHANNELS));
 
   /* mode (hidden in the UI, see 'ui_mode') */
@@ -7988,6 +7988,11 @@ static void rna_def_space_dopesheet(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Overlay Settings", "Settings for display of overlays");
 
   rna_def_space_dopesheet_overlays(brna);
+
+  prop = RNA_def_property(srna, "show_gizmo", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", SACTION_GIZMO_HIDE);
+  RNA_def_property_ui_text(prop, "Show Gizmo", "Show gizmos of all types");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_GRAPH, nullptr);
 }
 
 static void rna_def_space_graph(BlenderRNA *brna)
@@ -8019,8 +8024,8 @@ static void rna_def_space_graph(BlenderRNA *brna)
 
   rna_def_space_generic_show_region_toggles(srna,
                                             (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) |
-                                                (1 << RGN_TYPE_HUD) | (1 << RGN_TYPE_CHANNELS));
-
+                                                (1 << RGN_TYPE_TOOLS) | (1 << RGN_TYPE_HUD) |
+                                                (1 << RGN_TYPE_CHANNELS));
   /* mode */
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
@@ -8139,6 +8144,11 @@ static void rna_def_space_graph(BlenderRNA *brna)
   RNA_def_property_ui_text(prop,
                            "Auto Normalization",
                            "Automatically recalculate curve normalization on every curve edit");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_GRAPH, nullptr);
+
+  prop = RNA_def_property(srna, "show_gizmo", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", SIPO_GIZMO_HIDE);
+  RNA_def_property_ui_text(prop, "Show Gizmo", "Show gizmos of all types");
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_GRAPH, nullptr);
 }
 

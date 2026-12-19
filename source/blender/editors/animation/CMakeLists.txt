@@ -23,6 +23,7 @@ set(SRC
   anim_deps.cc
   anim_draw.cc
   anim_filter.cc
+  anim_gizmo_view2d.cc
   anim_ipo_utils.cc
   anim_markers.cc
   anim_motion_paths.cc

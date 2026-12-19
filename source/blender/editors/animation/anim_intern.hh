@@ -13,6 +13,7 @@
 namespace blender {
 
 struct wmOperatorType;
+struct wmGizmoGroupType;
 
 /* size of string buffers used for animation channel displayed names */
 #define ANIM_CHAN_NAME_SIZE 256

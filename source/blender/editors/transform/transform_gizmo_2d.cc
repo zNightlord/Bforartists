@@ -52,6 +52,11 @@
 #include "transform.hh"
 #include "transform_gizmo.hh"
 
+namespace blender {
+bool ED_anim_gizmo2d_is_enabled(const bContext *C);
+bool ED_anim_gizmo2d_calc_bounds(const bContext *C, float r_min[2], float r_max[2]);
+}
+
 namespace blender::ed::transform {
 
 /* -------------------------------------------------------------------- */
@@ -103,6 +108,9 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
       }
       break;
     }
+    case SPACE_GRAPH:
+    case SPACE_ACTION:
+      return ED_anim_gizmo2d_is_enabled(C);
   }
 
   return true;
@@ -331,6 +339,9 @@ static bool gizmo2d_calc_bounds(const bContext *C, float *r_center, float *r_min
       zero_v2(r_max);
       return has_select;
     }
+  }
+  else if (ELEM(area->spacetype, SPACE_GRAPH, SPACE_ACTION)) {
+    has_select = ED_anim_gizmo2d_calc_bounds(C, r_min, r_max);
   }
 
   if (has_select == false) {

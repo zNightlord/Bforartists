@@ -43,6 +43,8 @@
 #include "ED_screen.hh"
 #include "ED_space_api.hh"
 #include "ED_time_scrub_ui.hh"
+#include "ED_transform.hh"
+
 
 #include "BLO_read_write.hh"
 
@@ -51,6 +53,8 @@
 #include "action_intern.hh" /* own include */
 
 namespace blender {
+
+void ACTION_GGT_gizmo2d(wmGizmoGroupType *gzgt);
 
 /* -------------------------------------------------------------------- */
 /** \name Default Callbacks for Action Space
@@ -113,6 +117,13 @@ static SpaceLink *action_create(const ScrArea *area, const Scene *scene)
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_FOOTER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
+
+  /* bfa tools */
+  region = BKE_area_region_new();
+  BLI_addtail(&saction->regionbase, region);
+  region->regiontype = RGN_TYPE_TOOLS;
+  region->alignment = RGN_ALIGN_LEFT;
+  region->flag = RGN_FLAG_HIDDEN;
 
   /* channel list region */
   region = BKE_area_region_new();
@@ -333,6 +344,17 @@ static void action_main_region_draw_overlay(const bContext *C, ARegion *region)
   /* scrollers */
   const rcti scroller_mask = ED_time_scrub_clamp_scroller_mask(v2d->mask);
   ui::view2d_scrollers_draw(v2d, &scroller_mask);
+}
+
+static void action_tools_region_init(wmWindowManager *wm, ARegion *region)
+{
+  ED_region_panels_init(wm, region);
+  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
+}
+
+static void action_tools_region_draw(const bContext *C, ARegion *region)
+{
+  ED_region_panels(C, region);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
@@ -890,6 +912,63 @@ static void action_refresh(const bContext *C, ScrArea *area)
   /* XXX re-sizing y-extents of tot should go here? */
 }
 
+static void ACTION_GGT_gizmo2d_transform(wmGizmoGroupType *gzgt)
+{
+  ACTION_GGT_gizmo2d(gzgt);
+}
+
+static void ACTION_GGT_gizmo2d_translate(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "ACTION Translate Gizmo";
+  gzgt->idname = "ACTION_GGT_gizmo2d_translate";
+
+  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK | WM_GIZMOGROUPTYPE_2D_TOOL); // bfa node minimap rename with _TOOL
+
+  gzgt->gzmap_params.spaceid = SPACE_ACTION;
+  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+
+  ed::transform::ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(gzgt);
+}
+
+static void ACTION_GGT_gizmo2d_resize(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "ACTION Transform Gizmo Resize";
+  gzgt->idname = "ACTION_GGT_gizmo2d_resize";
+
+  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK | WM_GIZMOGROUPTYPE_2D_TOOL); // bfa node minimap rename with _TOOL
+
+  gzgt->gzmap_params.spaceid = SPACE_ACTION;
+  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+
+  ed::transform::ED_widgetgroup_gizmo2d_resize_callbacks_set(gzgt);
+}
+
+static void ACTION_GGT_gizmo2d_rotate(wmGizmoGroupType *gzgt)
+{
+  gzgt->name = "ACTION Transform Gizmo Rotate";
+  gzgt->idname = "ACTION_GGT_gizmo2d_rotate";
+
+  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK | WM_GIZMOGROUPTYPE_2D_TOOL); // bfa node minimap rename with _TOOL
+
+  gzgt->gzmap_params.spaceid = SPACE_ACTION;
+  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+
+  ed::transform::ED_widgetgroup_gizmo2d_rotate_callbacks_set(gzgt);
+}
+
+static void action_gizmos()
+{
+  const wmGizmoMapType_Params params{SPACE_ACTION, RGN_TYPE_WINDOW};
+  wmGizmoMapType *gzmap_type = WM_gizmomaptype_ensure(&params);
+
+  WM_gizmogrouptype_append(ACTION_GGT_gizmo2d_transform);
+  WM_gizmogrouptype_append(ACTION_GGT_gizmo2d_translate);
+  WM_gizmogrouptype_append(ACTION_GGT_gizmo2d_resize);
+}
+
 static void action_id_remap(ScrArea * /*area*/,
                             SpaceLink *slink,
                             const bke::id::IDRemapper &mappings)
@@ -906,7 +985,7 @@ static void action_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
   const int data_flags = BKE_lib_query_foreachid_process_flags_get(data);
   const bool is_readonly = (data_flags & IDWALK_READONLY) != 0;
 
-  /* NOTE: Could be deduplicated with the #bDopeSheet handling of #SpaceNla and #SpaceGraph. */
+  /* NOTE: Could be deduplicated with the #bDopeSheet handling of #SpaceNla and #SpaceACTION. */
   BKE_LIB_FOREACHID_PROCESS_ID(data, sact->ads.source, IDWALK_CB_DIRECT_WEAK_LINK);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, sact->ads.filter_grp, IDWALK_CB_DIRECT_WEAK_LINK);
 
@@ -1041,6 +1120,20 @@ void ED_spacetype_action()
   art->draw = action_header_region_draw;
   art->listener = action_footer_region_listener;
 
+  BLI_addhead(&st->regiontypes, art);
+
+  /* regions: tools */
+  art = MEM_new_zeroed<ARegionType>("spacetype ACTIONedit tools region");
+  art->regionid = RGN_TYPE_TOOLS;
+  art->prefsizex = int(UI_TOOLBAR_WIDTH);
+  art->prefsizey = 50;
+  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
+  art->listener = action_region_listener;
+  art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
+  art->snap_size = ED_region_generic_tools_region_snap_size;
+  art->init = action_tools_region_init;
+  art->draw = action_tools_region_draw;
+  
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: channels */
