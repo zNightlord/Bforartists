@@ -79,6 +79,7 @@ _modules = [
     "space_sequencer_tabs",
     "space_graph_tabs",
     "space_dopesheet_tabs",
+    "space_nla_tabs",
 
     "space_clip",
     "space_console",

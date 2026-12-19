@@ -468,7 +468,7 @@ static void rna_def_workspace_tools(BlenderRNA *brna, PropertyRNA *cprop)
   func = RNA_def_function(srna, "from_space_action", "rna_WorkSpace_tools_from_space_action");
   RNA_def_function_ui_description(func, "");
   parm = RNA_def_enum(
-      func, "mode", rna_enum_space_action_mode_all_items, 0, "", "Action view type");
+      func, "mode", rna_enum_space_action_mode_items, 0, "", "Action view type");
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */

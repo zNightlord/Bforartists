@@ -4755,6 +4755,7 @@ class DOPESHEET_PT_tools_active(ToolSelectPanelHelper, Panel):
         ],
     }
 
+
 classes = (
     IMAGE_PT_tools_active,
     NODE_PT_tools_active,

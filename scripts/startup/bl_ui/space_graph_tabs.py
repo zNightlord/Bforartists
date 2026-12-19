@@ -11,7 +11,6 @@ from bl_ui.space_toolsystem_common import (
     draw_entries,
 )
 
-from bl_ui.anim_common_tabs import *
 
 class GraphChannelsToolsystemPanel(Panel):
     bl_space_type = 'GRAPH_EDITOR'
