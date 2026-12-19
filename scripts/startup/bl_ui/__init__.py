@@ -77,6 +77,8 @@ _modules = [
     "space_image_uv_toolbar_tabs",
     "space_node_tabs",
     "space_sequencer_tabs",
+    "space_graph_tabs",
+    "space_dopesheet_tabs",
 
     "space_clip",
     "space_console",

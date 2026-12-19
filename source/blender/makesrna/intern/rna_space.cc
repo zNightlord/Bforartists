@@ -8162,7 +8162,7 @@ static void rna_def_space_nla(BlenderRNA *brna)
   RNA_def_struct_ui_text(srna, "Space Nla Editor", "NLA editor space data");
 
   rna_def_space_generic_show_region_toggles(srna,
-                                            (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) |
+                                            (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) | (1 << RGN_TYPE_TOOLS) |
                                                 (1 << RGN_TYPE_HUD) | (1 << RGN_TYPE_CHANNELS));
 
   /* display */

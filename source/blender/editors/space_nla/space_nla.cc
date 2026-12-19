@@ -79,6 +79,13 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
   region->flag = RGN_FLAG_HIDDEN;
 
+  /* bfa tools */
+  region = BKE_area_region_new();
+  BLI_addtail(&saction->regionbase, region);
+  region->regiontype = RGN_TYPE_TOOLS;
+  region->alignment = RGN_ALIGN_LEFT;
+  region->flag = RGN_FLAG_HIDDEN;
+
   /* track list region */
   region = BKE_area_region_new();
   BLI_addtail(&snla->regionbase, region);
