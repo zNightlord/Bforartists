@@ -41,6 +41,7 @@
 #include "ED_object.hh"
 #include "ED_undo.hh"
 
+#include "interface_intern.hh"
 #include "object_intern.hh"
 
 namespace blender::ed::object::vgroup {
@@ -253,12 +254,11 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
     const BIFIconID vg_icon = vg_data_.is_bone ? ICON_BONE_DATA : ICON_GROUP_VERTEX;
     uiItemL_ex(&row, this->label_, vg_icon, false, false);
 
-    
     // I'm trying to access bone from the vertex group
     if (vg_data_.is_bone) {
       if (Object *armature_ob = BKE_modifiers_is_deformed_by_armature(vg_data_.object)) {
         bArmature *arm = id_cast<bArmature *>(armature_ob->data);
-        
+
         if (const Bone *bone = BKE_armature_find_bone_name(arm, vg_data_.dg->name)) {
           ui::Layout &sub_color = row.row(true);
           PointerRNA bone_ptr = RNA_pointer_create_discrete(
@@ -267,6 +267,21 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
           sub_color.emboss_set(ui::EmbossType::Emboss);
           sub_color.scale_x_set(2.0f);
           sub_color.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+          Block *block = sub_color->block();
+          uiDefButR(block,
+                    ButtonType::Color,
+                    "",
+                    0,
+                    0,
+                    UI_UNIT_X,
+                    UI_UNIT_Y,
+                    &bone_ptr,
+                    "weight_color",
+                    -1,
+                    0.0,
+                    1.0,
+                    "");
         }
       }
     }
