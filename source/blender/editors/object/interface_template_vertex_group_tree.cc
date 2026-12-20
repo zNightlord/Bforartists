@@ -263,6 +263,8 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
           ui::Layout &sub_color = row.row(true);
           PointerRNA bone_ptr = RNA_pointer_create_discrete(
               &arm->id, RNA_Bone, const_cast<Bone *>(bone));
+          sub_color.use_property_decorate_set(false);
+          sub_color.emboss_set(ui::EmbossType::Emboss);
           sub_color.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
         }
       }
