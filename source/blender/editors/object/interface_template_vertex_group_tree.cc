@@ -69,6 +69,17 @@ static void deform_bone_names_collect(Object &ob, Set<StringRef> &r_deform)
 
 /** \} */
 
+static bool deform_filter_active(Object &ob, const Object *armature_ob)
+{
+  if(ob.defgroup_hide_non_deform) {
+      return (ob.mode & OB_MODE_WEIGHT_PAINT) &&
+             (BKE_object_pose_armature_get(&ob) != nullptr ||
+              (armature_ob && (armature_ob->base_flag & BASE_SELECTED)));
+  }
+  return false;
+
+}
+
 /* -------------------------------------------------------------------- */
 /** \name Data carrier
  * \{ */
@@ -366,7 +377,7 @@ void VertexGroupTreeView::build_tree()
   /* With the filter on, only groups named after a deform bone are listed. Without any
    * deform bone (no armature modifier) the filter is ignored rather than showing an
    * empty list. */
-  const bool deform_only = object_.defgroup_hide_non_deform != 0 && !deform_names.is_empty();
+  const bool deform_only = deform_filter_active(object_, armature_ob) && !deform_names.is_empty();
 
   /* Deform-bone groups are listed first, then the remaining groups, each in defbase order.
    * Hidden rows keep their defbase index, so drag reordering stays correct. */
