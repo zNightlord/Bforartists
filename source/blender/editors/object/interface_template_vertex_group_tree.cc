@@ -71,13 +71,10 @@ static void deform_bone_names_collect(Object &ob, Set<StringRef> &r_deform)
 
 static bool deform_filter_active(Object &ob, const Object *armature_ob)
 {
-  if(ob.defgroup_hide_non_deform) {
-      return (ob.mode & OB_MODE_WEIGHT_PAINT) &&
+  return ob.defgroup_hide_non_deform ||
+       ((ob.mode & OB_MODE_WEIGHT_PAINT) &&
              (BKE_object_pose_armature_get(&ob) != nullptr ||
-              (armature_ob && (armature_ob->base_flag & BASE_SELECTED)));
-  }
-  return false;
-
+              (armature_ob && (armature_ob->base_flag & BASE_SELECTED))));
 }
 
 /* -------------------------------------------------------------------- */
