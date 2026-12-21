@@ -374,6 +374,7 @@ void VertexGroupTreeView::build_tree()
   /* With the filter on, only groups named after a deform bone are listed. Without any
    * deform bone (no armature modifier) the filter is ignored rather than showing an
    * empty list. */
+  Object *armature_ob = BKE_modifiers_is_deformed_by_armature(&object_);
   const bool deform_only = deform_filter_active(object_, armature_ob) && !deform_names.is_empty();
 
   /* Deform-bone groups are listed first, then the remaining groups, each in defbase order.
