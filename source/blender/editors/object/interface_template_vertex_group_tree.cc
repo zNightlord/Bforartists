@@ -272,7 +272,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
               &arm->id, RNA_Bone, const_cast<Bone *>(bone));
           sub_color.use_property_decorate_set(false);
           sub_color.emboss_set(ui::EmbossType::Emboss);
-          sub_color.scale_x_set(0.2f);
+          sub_color.scale_x_set(0.8f);
           sub_color.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, "", ICON_NONE);
         }
       }
@@ -372,41 +372,24 @@ void VertexGroupTreeView::build_tree()
   Set<StringRef> deform_names;
   deform_bone_names_collect(object_, deform_names);
 
-  /* With the filter on, only groups named after a deform bone are listed. Without any
-   * deform bone (no armature modifier) the filter is ignored rather than showing an
-   * empty list. */
   Object *armature_ob = BKE_modifiers_is_deformed_by_armature(&object_);
-  const bool deform_only = deform_filter_active(object_, armature_ob) && !deform_names.is_empty();
-
-  /* Deform-bone groups are listed first, then the remaining groups, each in defbase order.
-   * Hidden rows keep their defbase index, so drag reordering stays correct. */
-  struct FlatItem {
-    bDeformGroup *dg;
-    int index;
-  };
-  Vector<FlatItem> bone_items;
-  Vector<FlatItem> plain_items;
+  const bool deform_only = deform_filter_active(object_, armature_ob) &&
+                           !deform_names.is_empty();
 
   int index = 0;
-  for (bDeformGroup *dg = defbase->first(); dg; dg = dg->next, index++) {
-    if (deform_names.contains(dg->name)) {
-      bone_items.append({dg, index});
-    }
-    else if (!deform_only) {
-      plain_items.append({dg, index});
-    }
-    else {
+  for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg;
+       dg = dg->next, index++)
+  {
+    const bool is_bone = deform_names.contains(dg->name);
+
+    if (deform_only && !is_bone) {
       /* Hidden by the filter: drop the selection so multi-select drag and remove
        * never act on rows the user cannot see. */
       dg->flag &= ~DG_SEL;
+      continue;
     }
-  }
 
-  for (const FlatItem &item : bone_items) {
-    this->add_tree_item<VertexGroupItem>(&object_, item.dg, item.index, true);
-  }
-  for (const FlatItem &item : plain_items) {
-    this->add_tree_item<VertexGroupItem>(&object_, item.dg, item.index, false);
+    this->add_tree_item<VertexGroupItem>(&object_, dg, index, is_bone);
   }
 }
 
