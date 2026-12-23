@@ -377,9 +377,7 @@ void VertexGroupTreeView::build_tree()
                            !deform_names.is_empty();
 
   int index = 0;
-  for (bDeformGroup *dg = static_cast<bDeformGroup *>(defbase->first); dg;
-       dg = dg->next, index++)
-  {
+  for (bDeformGroup *dg = defbase->first(); dg; dg = dg->next, index++) {
     const bool is_bone = deform_names.contains(dg->name);
 
     if (deform_only && !is_bone) {
