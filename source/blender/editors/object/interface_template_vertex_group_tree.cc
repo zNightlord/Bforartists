@@ -272,7 +272,7 @@ class VertexGroupItem : public ui::AbstractTreeViewItem {
               &arm->id, RNA_Bone, const_cast<Bone *>(bone));
           sub_color.use_property_decorate_set(false);
           sub_color.emboss_set(ui::EmbossType::Emboss);
-          sub_color.scale_x_set(0.4f);
+          sub_color.scale_x_set(0.3f);
           sub_color.prop(&bone_ptr, "weight_color", UI_ITEM_NONE, "", ICON_NONE);
         }
       }
