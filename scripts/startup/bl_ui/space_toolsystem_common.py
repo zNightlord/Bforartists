@@ -494,6 +494,9 @@ class ToolSelectPanelHelper:
                 return tool
         elif space_type == 'GRAPH_EDITOR':
             tool = context.workspace.tools.from_space_graph(create=create)
+            if tool is not None:
+                tool.refresh_from_context()
+                return tool
         elif space_type == 'DOPESHEET_EDITOR':
             space_data = context.space_data
             if mode is None:
@@ -636,7 +639,7 @@ class ToolSelectPanelHelper:
         column_index = 0
         while True:
             if is_sep is True:
-                if column_index > column_last: # BFA - Fix spacing issue in when layout is three-column. 
+                if column_index > column_last: # BFA - Fix spacing issue in when layout is three-column.
                     row.label(text="")
                 col = layout.column(align=True)
                 row = col.row(align=True)
@@ -1333,16 +1336,16 @@ class OperatorEntry:
     def op_params(self):
         params = ("text", "text_ctxt", "icon")
         return {key: getattr(self, key) for key in params}
-    
+
     def draw(self, layout, *, as_icon):
         if not self.poll:
             return
-        
+
         if as_icon:
             props = layout.operator(self.operator, text="", icon=self.icon)
         else:
             props = layout.operator(self.operator, **self.op_params)
-            
+
         if self.props:
             for key, value in self.props.items():
                 setattr(props, key, value)
@@ -1362,11 +1365,11 @@ class MenuEntry:
     def menu_params(self):
         params = ("text", "text_ctxt", "icon")
         return {key: getattr(self, key) for key in params}
-    
+
     def draw(self, layout, *, as_icon):
         if not self.poll:
             return
-        
+
         if as_icon:
             layout.menu(self.menu, text="", icon=self.icon)
         else:
@@ -1393,7 +1396,7 @@ def draw_entries(layout, context, entries):
 def draw_text_buttons(layout, entries):
     col = layout.column(align=True)
     col.scale_y = 2
-    
+
     for entry in entries:
         if entry is Separator:
             col.separator(factor=0.5)
@@ -1402,15 +1405,15 @@ def draw_text_buttons(layout, entries):
         else:
             if entry.poll:
                 entry.draw(col, as_icon=False)
-        
+
 
 # NOTE: There is no OperatorEnumEntry because `layout.operator_enum` is not compatible with this.
 # Each option in an operator_enum must be defined as individual instances of OperatorEntry.
 def draw_icon_buttons(layout, entries, column_count):
     index = 0
-    
+
     col = layout.column(align=True)
-    
+
     for entry in entries:
         if entry is Separator:
             col = layout.column(align=True)
@@ -1418,7 +1421,7 @@ def draw_icon_buttons(layout, entries, column_count):
             row.scale_x = 2
             row.scale_y = 2
             row.alignment = 'LEFT'
-            
+
             index = 0
         elif isinstance(entry, SetOperatorContext):
             entry.set_context(col)
@@ -1431,9 +1434,9 @@ def draw_icon_buttons(layout, entries, column_count):
                 row.scale_x = 2
                 row.scale_y = 2
                 row.alignment = 'LEFT'
-            
+
             entry.draw(row, as_icon=True)
-                    
+
             index = (index + 1) % column_count
 
 

@@ -160,6 +160,14 @@ static bToolRef *rna_WorkSpace_tools_from_space_sequencer(WorkSpace *workspace,
   return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
 }
 // bfa dopesheet tools transform box
+static bToolRef *rna_WorkSpace_tools_from_space_graph(WorkSpace *workspace, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_GRAPH;
+  key.mode = 0;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
+
 static bToolRef *rna_WorkSpace_tools_from_space_action(WorkSpace *workspace, int mode, bool create)
 {
   bToolKey key{};
@@ -417,6 +425,12 @@ static void rna_def_workspace_tools(BlenderRNA *brna, rna::CollectionPropertyBui
   func.add_bool("create").label("Create");
   /* return type */
   // bfa  dopesheet tools transform box
+  func = srna.add_function("from_space_graph", "rna_WorkSpace_tools_from_space_graph");
+  func.description("");
+  func.add_bool("create").label("Create");
+  /* return type */
+  func.add_pointer("result").struct_type("WorkSpaceTool").label("").function_return();
+
   func = srna.add_function("from_space_action", "rna_WorkSpace_tools_from_space_action");
   func.description("");
   func.add_enum("mode")
