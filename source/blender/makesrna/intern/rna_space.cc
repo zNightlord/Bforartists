@@ -7948,17 +7948,11 @@ static void rna_def_space_dopesheet(BlenderRNA *brna)
 
   rna_def_space_dopesheet_overlays(brna);
 
-  prop = RNA_def_property(srna, "show_toolshelf_tabs", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_boolean_funcs(
-      prop, "rna_Space_show_toolshelf_tabs_get", "rna_Space_show_toolshelf_tabs_set");
-  RNA_def_property_ui_text(prop, "Toolbar Tabs", "Show category tabs on the toolbar");
-  RNA_def_property_update(prop, 0, "rna_Space_show_toolshelf_tabs_update");
-
-  prop = RNA_def_property(srna, "show_gizmo", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", SACTION_GIZMO_HIDE);
-  RNA_def_property_ui_text(prop, "Show Gizmo", "Show gizmos of all types");
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_DOPESHEET, nullptr);
+  srna.add_bool("show_gizmo")
+      .sdna("flag", SACTION_GIZMO_HIDE)
+      .label("Show Gizmo")
+      .description("Show gizmos of all types")
+      .update(NC_SPACE | ND_SPACE_DOPESHEET);
 }
 
 static void rna_def_space_graph(BlenderRNA *brna)
@@ -7987,6 +7981,13 @@ static void rna_def_space_graph(BlenderRNA *brna)
                                             (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) |
                                                 (1 << RGN_TYPE_TOOLS) | (1 << RGN_TYPE_HUD) |
                                                 (1 << RGN_TYPE_CHANNELS));
+  srna.add_bool("show_toolshelf_tabs")
+      .context_update()
+      .funcs("rna_Space_show_toolshelf_tabs_get", "rna_Space_show_toolshelf_tabs_set")
+      .label("Toolbar Tabs")
+      .description("Show category tabs on the toolbar")
+      .update(0, "rna_Space_show_toolshelf_tabs_update");
+  
   /* mode */
   srna.add_enum("mode")
       .sdna("mode")
@@ -8107,6 +8108,18 @@ static void rna_def_space_graph(BlenderRNA *brna)
       .label("Auto Normalization")
       .description("Automatically recalculate curve normalization on every curve edit")
       .update(NC_SPACE | ND_SPACE_GRAPH);
+
+  srna.add_bool("show_gizmo")
+      .sdna("flag", SIPO_GIZMO_HIDE)
+      .label("Show Gizmo")
+      .description("Show gizmos of all types")
+      .update(NC_SPACE | ND_SPACE_GRAPH);
+
+  srna.add_bool("use_gizmo_include_handles")
+      .sdna("flag", SIPO_GIZMO_NO_HANDLES)
+      .label("Use Gizmo Handles")
+      .description("Include gizmos handles")
+      .update(NC_SPACE | ND_SPACE_GRAPH);
 }
 
 static void rna_def_space_nla(BlenderRNA *brna)
@@ -8117,7 +8130,12 @@ static void rna_def_space_nla(BlenderRNA *brna)
   rna_def_space_generic_show_region_toggles(srna,
                                             (1 << RGN_TYPE_FOOTER) | (1 << RGN_TYPE_UI) | (1 << RGN_TYPE_TOOLS) |
                                                 (1 << RGN_TYPE_HUD) | (1 << RGN_TYPE_CHANNELS));
-
+  srna.add_bool("show_toolshelf_tabs")
+      .context_update()
+      .funcs("rna_Space_show_toolshelf_tabs_get", "rna_Space_show_toolshelf_tabs_set")
+      .label("Toolbar Tabs")
+      .description("Show category tabs on the toolbar")
+      .update(0, "rna_Space_show_toolshelf_tabs_update");
   /* display */
   srna.add_bool("show_seconds")
       .sdna("flag", SNLA_DRAWTIME)
@@ -8144,18 +8162,6 @@ static void rna_def_space_nla(BlenderRNA *brna)
       .label("Show Markers")
       .description("If any exists, show markers in a separate row at the bottom of the editor")
       .update(NC_SPACE | ND_SPACE_NLA);
-
-  prop = RNA_def_property(srna, "show_toolshelf_tabs", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_boolean_funcs(
-      prop, "rna_Space_show_toolshelf_tabs_get", "rna_Space_show_toolshelf_tabs_set");
-  RNA_def_property_ui_text(prop, "Toolbar Tabs", "Show category tabs on the toolbar");
-  RNA_def_property_update(prop, 0, "rna_Space_show_toolshelf_tabs_update");
-
-  prop = RNA_def_property(srna, "show_gizmo", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", SNLA_GIZMO_HIDE);
-  RNA_def_property_ui_text(prop, "Show Gizmo", "Show gizmos of all types");
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_GRAPH, nullptr);
 
   /* editing */
   srna.add_bool("use_realtime_update")
