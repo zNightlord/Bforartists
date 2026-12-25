@@ -159,6 +159,29 @@ static bToolRef *rna_WorkSpace_tools_from_space_sequencer(WorkSpace *workspace,
   key.mode = mode;
   return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
 }
+static bToolRef *rna_WorkSpace_tools_from_space_graph(WorkSpace *workspace, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_GRAPH;
+  key.mode = 0;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
+
+static bToolRef *rna_WorkSpace_tools_from_space_action(WorkSpace *workspace, int mode, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_ACTION;
+  key.mode = mode;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
+
+static bToolRef *rna_WorkSpace_tools_from_space_nla(WorkSpace *workspace, bool create)
+{
+  bToolKey key{};
+  key.space_type = SPACE_NLA;
+  key.mode = 0;
+  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+}
 Span<EnumPropertyItem> rna_WorkSpace_tools_mode_itemf(bContext * /*C*/,
                                                       PointerRNA *ptr,
                                                       PropertyRNA * /*prop*/,
@@ -406,6 +429,28 @@ static void rna_def_workspace_tools(BlenderRNA *brna, rna::CollectionPropertyBui
       .description("Sequencer view type")
       .items(rna_enum_space_sequencer_view_type_items)
       .required();
+  func.add_bool("create").label("Create");
+  /* return type */
+
+  func = srna.add_function("from_space_graph", "rna_WorkSpace_tools_from_space_graph");
+  func.description("");
+  func.add_bool("create").label("Create");
+  /* return type */
+  func.add_pointer("result").struct_type("WorkSpaceTool").label("").function_return();
+
+  func = srna.add_function("from_space_action", "rna_WorkSpace_tools_from_space_action");
+  func.description("");
+  func.add_enum("mode")
+      .label("")
+      .description("Action view type")
+      .items(rna_enum_space_action_mode_items)
+      .required();
+  func.add_bool("create").label("Create");
+  /* return type */
+  func.add_pointer("result").struct_type("WorkSpaceTool").label("").function_return();
+
+  func = srna.add_function("from_space_nla", "rna_WorkSpace_tools_from_space_nla");
+  func.description("");
   func.add_bool("create").label("Create");
   /* return type */
   func.add_pointer("result").struct_type("WorkSpaceTool").label("").function_return();

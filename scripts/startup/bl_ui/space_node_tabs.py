@@ -12,10 +12,9 @@ from bl_ui.space_toolsystem_common import (
 )
 
 
-class NodeToolsystemPanel(Panel):
-    bl_space_type = 'NODE_EDITOR'
+class NLAToolsystemPanel:
+    bl_space_type = 'NLA_EDITOR'
     bl_region_type = 'TOOLS'
-    bl_category = "Node"
 
     # just show when the toolshelf tabs toggle in the view menu is on.
     @classmethod
@@ -24,103 +23,230 @@ class NodeToolsystemPanel(Panel):
         return view.show_toolshelf_tabs == True
 
 
-class NODE_PT_transform(NodeToolsystemPanel):
+class NLAAddToolsystemPanel(NLAToolsystemPanel, Panel):
+    bl_category = "Add"
+
+
+class NLATrackToolsystemPanel(NLAToolsystemPanel, Panel):
+    bl_category = "Track"
+
+
+class NLAStripToolsystemPanel(NLAToolsystemPanel, Panel):
+    bl_category = "Strip"
+
+
+class NLA_PT_AddStrip(NLAAddToolsystemPanel):
+    bl_label = "Strips"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.actionclip_add", icon="ADD_STRIP"),
+            OperatorEntry("nla.transition_add", icon="TRANSITION"),
+            OperatorEntry("nla.soundclip_add", icon="SOUND"),
+            Separator,
+            OperatorEntry("nla.selected_objects_add", text="Selected Objects", icon="ADD_SELECTED"),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_AddMeta(NLAAddToolsystemPanel):
+    bl_label = "Meta Strips"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.meta_add", icon="ADD_METASTRIP"),
+            OperatorEntry("nla.meta_remove", icon="REMOVE_METASTRIP"),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_AddTrack(NLAAddToolsystemPanel):
+    bl_label = "Tracks"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.tracks_add", icon="ADD_TRACK", props={"above_selected": False}),
+            OperatorEntry("nla.tracks_add", text="Add Tracks Above Selected", icon="ADD_TRACK_ABOVE", props={"above_selected": True}),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_TrackOrder(NLATrackToolsystemPanel):
+    bl_label = "Ordering"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_CHANNELS'
+
+        entries = [
+            OperatorEntry("anim.channels_move", text="To Top", icon="MOVE_TO_TOP", props={"direction": 'TOP'}),
+            OperatorEntry("anim.channels_move", text="Up", icon="MOVE_UP", props={"direction": 'UP'}),
+            OperatorEntry("anim.channels_move", text="Down", icon="MOVE_DOWN", props={"direction": 'DOWN'}),
+            OperatorEntry("anim.channels_move", text="To Bottom", icon="MOVE_TO_BOTTOM", props={"direction": 'BOTTOM'}),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_TrackCleanup(NLATrackToolsystemPanel):
+    bl_label = "Cleanup"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_CHANNELS'
+
+        entries = [
+            OperatorEntry("anim.channels_clean_empty", icon="CLEAN_CHANNELS"),
+            Separator,
+            OperatorEntry("nla.tracks_delete", text="Delete", icon="DELETE"),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_Transform(NLAStripToolsystemPanel):
     bl_label = "Transform"
     bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
 
     def draw(self, context):
         layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
 
-        entries = [            
+        entries = [
             OperatorEntry("transform.translate", icon="TRANSFORM_MOVE", props={"release_confirm": True}),
-            OperatorEntry("transform.rotate", icon="TRANSFORM_ROTATE"),
-            OperatorEntry("transform.resize",  icon="TRANSFORM_SCALE"),
+            OperatorEntry("transform.transform", text="Extend", icon="SHRINK_FATTEN", props={"mode": 'TIME_EXTEND'}),
+            OperatorEntry("transform.resize", icon="TRANSFORM_SCALE"),
         ]
 
         draw_entries(layout, context, entries)
 
 
-class NODE_PT_links(NodeToolsystemPanel):
-    bl_label = "Links"
+class NLA_PT_Snap(NLAStripToolsystemPanel):
+    bl_label = "Snap"
     bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
 
     def draw(self, context):
         layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
 
-        entries = [            
-            OperatorEntry("node.link_make", icon="LINK_DATA", props={"replace" : False}),
-            OperatorEntry("node.link_make", text="Make and Replace Links", icon="LINK_REPLACE", props={"replace" : True}),
-            OperatorEntry("node.links_detach", icon="DETACH_LINKS"),
-            OperatorEntry("node.move_detach_links", text="Detach Links Move", icon="DETACH_LINKS_MOVE"),
-            OperatorEntry("node.links_mute", icon="MUTE_IPO_ON"),
+        entries = [
+            OperatorEntry("nla.snap", text="Current Frame", icon="SNAP_CURRENTFRAME", props={"type": 'CFRA'}),
+            OperatorEntry("nla.snap", text="Nearest Frame", icon="SNAP_NEARESTFRAME", props={"type": 'NEAREST_FRAME'}),
+            OperatorEntry("nla.snap", text="Nearest Second", icon="SNAP_NEARESTSECOND", props={"type": 'NEAREST_SECOND'}),
+            OperatorEntry("nla.snap", text="Nearest Marker", icon="SNAP_NEARESTMARKER", props={"type": 'NEAREST_MARKER'}),
         ]
 
         draw_entries(layout, context, entries)
 
 
-class NODE_PT_separate(NodeToolsystemPanel):
-    bl_label = "Separate"
+class NLA_PT_Edit(NLAStripToolsystemPanel):
+    bl_label = "Edit"
     bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
 
     def draw(self, context):
         layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
 
-        entries = [            
-            OperatorEntry("node.group_separate", text="Copy", icon="SEPARATE_COPY", props={"type" : 'COPY'}),
-            OperatorEntry("node.group_separate", text="Move", icon="SEPARATE", props={"type" : 'MOVE'}),
-        ]
-
-        draw_entries(layout, context, entries)
-
-
-class NODE_PT_node_tools(NodeToolsystemPanel):
-    bl_label = "Frame Tools"
-    bl_options = {'HIDE_BG'}
-
-    def draw(self, context):
-        layout = self.layout
-
-        entries = [            
-            OperatorEntry("node.join", text="Join in New Frame", icon="NODE_FRAMEJOIN"),
-            OperatorEntry("node.detach", text="Remove from Frame", icon="NODE_FRAMEREMOVE"),
-            OperatorEntry("node.join_nodes", text="Join Group Inputs", icon="NODE_JOINGROUP"),
-            OperatorEntry("node.join_named", icon="NODE_JOINFRAMENAMED"),
-            OperatorEntry("node.parent_set", text="Frame Make Parent", icon="NODE_FRAMEPARENT"),
-        ]
-
-        draw_entries(layout, context, entries)
-
-
-class NODE_PT_group(NodeToolsystemPanel):
-    bl_label = "Group"
-    bl_options = {'HIDE_BG'}
-
-     # just show when the toolshelf tabs toggle in the view menu is on.
-    @classmethod
-    def poll(cls, context):
-        space = context.space_data
-        return space.show_toolshelf_tabs
-
-    def draw(self, context):
-        layout = self.layout
-
-        entries = [            
-            OperatorEntry("node.group_make", icon="NODE_MAKEGROUP"),
-            OperatorEntry("node.group_insert", icon="NODE_GROUPINSERT"),
-            OperatorEntry("node.group_ungroup", icon="NODE_UNGROUP"),
+        entries = [
+            OperatorEntry("nla.duplicate", text="Duplicate", icon="DUPLICATE", props={"linked": False}),
+            OperatorEntry("nla.duplicate", text="Duplicate Linked", icon="DUPLICATE", props={"linked": True}),
+            OperatorEntry("nla.split", icon="SPLIT"),
+            OperatorEntry("wm.call_panel", text="Rename", icon="RENAME", props={"name": 'TOPBAR_PT_name', "keep_open": False}),
             Separator,
-            OperatorEntry("node.group_edit", icon="NODE_EDITGROUP", props={"exit" : False}),
+            OperatorEntry("nla.mute_toggle", icon="MUTE_IPO_ON"),
+            OperatorEntry("nla.make_single_user", icon="MAKE_SINGLE_USER"),
+            Separator,
+            OperatorEntry("nla.delete", icon="DELETE"),
         ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_Arrange(NLAStripToolsystemPanel):
+    bl_label = "Arrange"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.swap", icon="SWAP"),
+            OperatorEntry("nla.move_up", icon="MOVE_UP"),
+            OperatorEntry("nla.move_down", icon="MOVE_DOWN"),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_ScaleSync(NLAStripToolsystemPanel):
+    bl_label = "Scale and Sync"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.apply_scale", icon="APPLYSCALE"),
+            OperatorEntry("nla.clear_scale", icon="CLEARSCALE"),
+            OperatorEntry("nla.action_sync_length", icon="SYNC", props={"active": False}),
+        ]
+
+        draw_entries(layout, context, entries)
+
+
+class NLA_PT_BakeTweak(NLAStripToolsystemPanel):
+    bl_label = "Bake and Tweak"
+    bl_options = {'HIDE_BG', 'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        entries = [
+            OperatorEntry("nla.bake", text="Bake Action", icon="BAKE_ACTION"),
+            Separator,
+            OperatorEntry("anim.channels_clean_empty", icon="CLEAN_CHANNELS"),
+        ]
+        if not context.scene.is_nla_tweakmode:
+            entries += [
+                Separator,
+                OperatorEntry("nla.tweakmode_enter", text="Tweak Action (Lower Stack)", icon="ACTION_TWEAK", props={"use_upper_stack_evaluation": False}),
+            ]
 
         draw_entries(layout, context, entries)
 
 
 classes = (
-    NODE_PT_transform,
-    NODE_PT_links,
-    NODE_PT_separate,
-    NODE_PT_node_tools,
-    NODE_PT_group,
+    NLA_PT_AddStrip,
+    NLA_PT_AddMeta,
+    NLA_PT_AddTrack,
+    NLA_PT_TrackOrder,
+    NLA_PT_TrackCleanup,
+    NLA_PT_Transform,
+    NLA_PT_Snap,
+    NLA_PT_Edit,
+    NLA_PT_Arrange,
+    NLA_PT_ScaleSync,
+    NLA_PT_BakeTweak,
 )
 
 

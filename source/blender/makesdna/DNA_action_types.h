@@ -526,7 +526,7 @@ enum SpaceActionOverlays_Flag : int {
 ENUM_OPERATORS(SpaceActionOverlays_Flag);
 
 /* SpaceAction flag */
-enum eSAction_Flag : short {
+enum eSAction_Flag : uint32_t {
   /* during transform (only set for TimeSlide) */
   SACTION_MOVING = (1 << 0),
   /* show sliders */
@@ -554,6 +554,8 @@ enum eSAction_Flag : short {
   SACTION_SHOW_EXTREMES = (1 << 13),
   /* show markers region */
   SACTION_SHOW_MARKERS = (1 << 14),
+  SACTION_SHOW_TOOLSHELF_TABS = (1 << 15), /* BFA - toolshelf tabs toggle flag */
+  SACTION_GIZMO_HIDE = (1 << 16),
 };
 ENUM_OPERATORS(eSAction_Flag);
 
@@ -1256,7 +1258,7 @@ struct SpaceAction {
   DNA_DEPRECATED char autosnap = 0;
   char _pad1 = {};
   eTimeline_Cache_Flag cache_display = {};
-  char _pad2[4] = {};
+  char _pad2[2] = {};
 
   SpaceActionOverlays overlays;
 

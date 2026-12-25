@@ -794,6 +794,22 @@ int WM_toolsystem_mode_from_spacetype(
       mode = sseq->view;
       break;
     }
+    case SPACE_GRAPH: {
+      mode = 0;
+      break;
+    }
+    case SPACE_ACTION: {
+      SpaceAction *sact = area->spacedata.first_as<SpaceAction>();
+      mode = sact->mode;
+      break;
+    }
+    case SPACE_NLA: {
+      SpaceNla *snla = area->spacedata.first_as<SpaceNla>();
+      mode = 0;
+      break;
+    }
+
+
   }
   return mode;
 }
