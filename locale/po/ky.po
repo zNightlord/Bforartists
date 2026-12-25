@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2025-07-23 15:20+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: Kyrgyz <https://translate.blender.org/projects/blender-ui/ui/ky/>\n"
@@ -3715,3 +3715,9 @@ msgstr "Bforartists'ден чыгуу"
 # BFA - machine translated, please review
 msgid "Show or hide the editor regions (toolbar, sidebar, channels)"
 msgstr "Редактордун аймактарын көрсөтүү же жашыруу (куралдар тилкеси, каптал панел, каналдар)"
+
+# BFA - reworded, Blender: "Data-Block Type"
+# BFA - reused translation of "Data Type"
+msgctxt "ID"
+msgid "Data Type"
+msgstr "Маалыматтар түрү"

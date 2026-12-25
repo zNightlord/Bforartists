@@ -133,7 +133,8 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     if (rnaprop_type == PROP_ENUM) {
       /* `is_enum_menu` is true for expanded enum properties. It's to add shortcut to individual
        * enum item, see: !163600 */
-      const bool is_enum_menu = but->type == ButtonType::Menu;
+      const bool is_enum_menu = but->type == ButtonType::Menu ||
+                                (RNA_property_flag(but->rnaprop) & PROP_ENUM_FLAG);
       *r_prop = is_enum_menu ? shortcut_property_from_rna(C, but) :
                                shortcut_property_from_rna_for_enum(C, but, but);
       if (*r_prop == nullptr) {
@@ -626,7 +627,41 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   const bool is_disabled = but->flag & BUT_DISABLED;
 
   if (is_disabled) {
-    /* Suppress editing commands. */
+    /* Non-editable properties (e.g. from linked data) may be overridable through DynamicOverride
+     * system. */
+    /* FIXME: deduplicate with code below for editable ones! */
+    if (but->rnapoin.data && but->rnaprop) {
+      PointerRNA *ptr = &but->rnapoin;
+      PropertyRNA *prop = but->rnaprop;
+
+      const RNAOverrideStatus override_status = RNA_property_override_status(
+          CTX_data_main(C), CTX_data_scene(C), ptr, prop, -1);
+      const bool is_dynamic_overridable = flag_is_set(override_status.status,
+                                                      eRNAOverrideStatus::DynOverridable);
+
+      if (is_dynamic_overridable) {
+        PointerRNA op_ptr;
+        /* Override Operators */
+        layout.separator();
+
+        if (but->flag & BUT_DYNAMIC_OVERRIDDEN) {
+          op_ptr = layout.op(
+              "UI_OT_dynamic_override_remove_button",
+              CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove Dynamic Override"),
+              ICON_NONE,
+              wm::OpCallContext::InvokeDefault,
+              UI_ITEM_NONE);
+        }
+        else {
+          op_ptr = layout.op("UI_OT_dynamic_override_add_button",
+                             CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add Dynamic Override"),
+                             ICON_NONE,
+                             wm::OpCallContext::InvokeDefault,
+                             UI_ITEM_NONE);
+          RNA_boolean_set(&op_ptr, "all", true);
+        }
+      }
+    }
   }
   else if (but->type == ButtonType::Tab) {
     ButtonTab *tab = static_cast<ButtonTab *>(but);
@@ -654,9 +689,12 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     const bool is_array_component = (is_array && but->rnaindex != -1);
     const bool is_whole_array = (is_array && but->rnaindex == -1);
 
-    const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-        CTX_data_main(C), ptr, prop, -1);
-    const bool is_overridable = flag_is_set(override_status, eRNAOverrideStatus::LibOverridable);
+    const RNAOverrideStatus override_status = RNA_property_override_status(
+        CTX_data_main(C), CTX_data_scene(C), ptr, prop, -1);
+    const bool is_overridable = flag_is_set(override_status.status,
+                                            eRNAOverrideStatus::LibOverridable);
+    const bool is_dynamic_overridable = flag_is_set(override_status.status,
+                                                    eRNAOverrideStatus::DynOverridable);
 
     /* Set the (button_pointer, button_prop)
      * and pointer data for Python access to the hovered UI element. */
@@ -893,6 +931,28 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
         layout.op("ANIM_OT_keyingset_button_remove",
                   CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove from Keying Set"),
                   ICON_DELETE); /*BFA*/
+      }
+    }
+
+    if (is_dynamic_overridable) {
+      PointerRNA op_ptr;
+      /* Override Operators */
+      layout.separator();
+
+      if (but->flag & BUT_DYNAMIC_OVERRIDDEN) {
+        op_ptr = layout.op("UI_OT_dynamic_override_remove_button",
+                           CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove Dynamic Override"),
+                           ICON_NONE,
+                           wm::OpCallContext::InvokeDefault,
+                           UI_ITEM_NONE);
+      }
+      else {
+        op_ptr = layout.op("UI_OT_dynamic_override_add_button",
+                           CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add Dynamic Override"),
+                           ICON_NONE,
+                           wm::OpCallContext::InvokeDefault,
+                           UI_ITEM_NONE);
+        RNA_boolean_set(&op_ptr, "all", true);
       }
     }
 
@@ -1438,7 +1498,9 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
   const bool is_subpanel = panel && panel->type->parent != nullptr;
   const bool show_sidebar_items = has_panel_category && !is_subpanel &&
                                   BKE_regiontype_uses_category_tabs(region->runtime->type);
-  const bool show_tear_off = panel_can_be_torn_off(region, panel);
+  /* BFA - Tear-Off Menu/Panel: an entry of a stack tears off the stack that holds it. */
+  const char *tear_off_idname = panel_tear_off_idname_get(region, panel);
+  const bool show_tear_off = tear_off_idname != nullptr;
 
   if (!show_sidebar_items && !show_tear_off) {
     return WM_UI_HANDLER_CONTINUE;
@@ -1483,11 +1545,12 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
     char tmpstr[128];
     SNPRINTF_UTF8(tmpstr,
                   "%s" UI_SEP_CHAR_S "%s",
-                  IFACE_("Tear Off Panel"),
+                  STREQ(tear_off_idname, panel->type->idname) ? IFACE_("Tear Off Panel") :
+                                                                IFACE_("Tear Off Stack"),
                   IFACE_("Shift Left Mouse Drag"));
     PointerRNA op_ptr = layout.op(
         "WM_OT_panel_tear_off", tmpstr, ICON_GRIP, wm::OpCallContext::ExecDefault, UI_ITEM_NONE);
-    RNA_string_set(&op_ptr, "panel_idname", panel->type->idname);
+    RNA_string_set(&op_ptr, "panel_idname", tear_off_idname);
     RNA_boolean_set(&op_ptr, "from_region_panel", true);
     /* evil, force shortcut flag, same as Pin above */
     Button *but = layout.block()->buttons_ptrs.last().get();

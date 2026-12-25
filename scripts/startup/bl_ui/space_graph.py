@@ -261,6 +261,10 @@ class GRAPH_PT_properties_view_options(Panel):
             col.prop(st, "show_markers")
         if context.space_data.mode != "DRIVERS":
             col.prop(tool_settings, "lock_markers")
+        col.prop(st, "show_gizmo")
+        col = layout.column()
+        col.active = st.show_gizmo
+        col.prop(st, "use_gizmo_include_handles")
 
 
 class GRAPH_PT_snapping(Panel):
@@ -314,8 +318,10 @@ class GRAPH_MT_view(Menu):
 
         st = context.space_data
         layout.prop(st, "show_region_channels")  # BFA - channels
+        layout.prop(st, "show_region_toolbar")
         layout.prop(st, "show_region_ui")
         layout.prop(st, "show_region_hud")
+        layout.prop(st, "show_toolshelf_tabs")
         if st.mode != 'DRIVERS':
             layout.prop(st, "show_region_footer", text="Playback Controls")
         layout.separator()

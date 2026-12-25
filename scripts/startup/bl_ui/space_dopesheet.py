@@ -41,6 +41,8 @@ def dopesheet_filter(layout, context):
     row.prop(dopesheet, "show_hidden", text="")
     # bfa -blender shows this prop in all modes in the panel
     row.prop(dopesheet, "show_only_errors", text="")
+    if context.preferences.experimental.use_new_animfilter:
+        row.prop(dopesheet, "use_minimal_grouping", text="")
 
     if is_nla:
         row.prop(dopesheet, "show_missing_nla", text="")
@@ -596,9 +598,12 @@ class DOPESHEET_MT_view(Menu):
 
         st = context.space_data
 
+        layout.prop(st, "show_region_toolbar")  # BFA - Tool Shelf toggle (#7185)
         layout.prop(st, "show_region_channels")  # BFA - channels
+        layout.prop(st, "show_region_toolbar")
         layout.prop(st, "show_region_ui")
         layout.prop(st, "show_region_hud")
+        layout.prop(st, "show_toolshelf_tabs")  # BFA - Tool Shelf tabs toggle (#7185)
         layout.prop(st, "show_region_footer", text="Playback Controls")
         layout.separator()
 

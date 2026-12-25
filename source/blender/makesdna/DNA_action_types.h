@@ -214,7 +214,12 @@ enum ePchan_Flag : short {
   /* IK/Pose solving */
   POSE_CHAIN = (1 << 9),
   POSE_DONE = (1 << 10),
-  /* POSE_KEY = (1 << 11) */     /* UNUSED */
+  /**
+   * Tracks the selection state of the bone's channel in the channel box of animation editors.
+   * This is separate from the normal selection state, so selection syncing can be optional, and a
+   * channel of an unselectable bone can still be selected.
+   */
+  POSE_CHANNEL_SELECTED = (1 << 11),
   /* POSE_STRIDE = (1 << 12), */ /* UNUSED */
   /* standard IK solving */
   POSE_IKTREE = (1 << 13),
@@ -442,6 +447,9 @@ enum eDopeSheet_FilterFlag : int {
   ADS_FILTER_NOTEX = (1 << 20),
   ADS_FILTER_NOSPK = (1 << 21),
   ADS_FILTER_NOLINESTYLE = (1 << 22),
+  /* Contrary to the surrounding flags this does not turn an ID off. If this flag is set, object
+     modifiers are not visited for pointers to other IDs. It's those ID pointers that are ignored.
+   */
   ADS_FILTER_NOMODIFIERS = (1 << 23),
   ADS_FILTER_NOGPENCIL = (1 << 24),
   /* NOTE: all new datablock filters will have to go in filterflag2 (see below) */
@@ -494,6 +502,7 @@ enum eDopeSheet_Flag : int {
   ADS_FLAG_NO_DB_SORT = (1 << 3),
   /** Invert the search filter */
   ADS_FLAG_INVERT_FILTER = (1 << 4),
+  ADS_FLAG_MINIMAL_GROUPING = (1 << 5),
 };
 ENUM_OPERATORS(eDopeSheet_Flag);
 
@@ -517,7 +526,7 @@ enum SpaceActionOverlays_Flag : int {
 ENUM_OPERATORS(SpaceActionOverlays_Flag);
 
 /* SpaceAction flag */
-enum eSAction_Flag : short {
+enum eSAction_Flag : uint32_t {
   /* during transform (only set for TimeSlide) */
   SACTION_MOVING = (1 << 0),
   /* show sliders */
@@ -545,15 +554,10 @@ enum eSAction_Flag : short {
   SACTION_SHOW_EXTREMES = (1 << 13),
   /* show markers region */
   SACTION_SHOW_MARKERS = (1 << 14),
+  SACTION_SHOW_TOOLSHELF_TABS = (1 << 15), /* BFA - toolshelf tabs toggle flag */
+  SACTION_GIZMO_HIDE = (1 << 16),
 };
 ENUM_OPERATORS(eSAction_Flag);
-
-/** #SpaceAction_Runtime.flag */
-enum eSAction_Runtime_Flag : char {
-  /** Temporary flag to force channel selections to be synced with main */
-  SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC = (1 << 0),
-};
-ENUM_OPERATORS(eSAction_Runtime_Flag);
 
 /** #SpaceAction.mode */
 enum eAnimEdit_Context : char {
@@ -974,21 +978,21 @@ struct bIKParam {
 
 /* bPose->ikparam when bPose->iksolver=1 */
 struct bItasc {
-  ePose_IKSolverType iksolver = {};
-  float precision = 0;
-  short numiter = 0;
-  short numstep = 0;
-  float minstep = 0;
-  float maxstep = 0;
+  ePose_IKSolverType iksolver = IKSOLVER_ITASC;
+  float precision = 0.005f;
+  short numiter = 100;
+  short numstep = 4;
+  float minstep = 0.01f;
+  float maxstep = 0.06f;
   eItasc_Solver solver = {};
-  eItasc_Flags flag = {};
-  float feedback = 0;
+  eItasc_Flags flag = ITASC_AUTO_STEP | ITASC_INITIAL_REITERATION;
+  float feedback = 20.0f;
   /** Max velocity to SDLS solver. */
-  float maxvel = 0;
+  float maxvel = 50.0f;
   /** Maximum damping for DLS solver. */
-  float dampmax = 0;
+  float dampmax = 0.5f;
   /** Threshold of singular value from which the damping start progressively. */
-  float dampeps = 0;
+  float dampeps = 0.15f;
 };
 
 /* ************************************************ */
@@ -1150,12 +1154,25 @@ struct bAction {
 /* ************************************************ */
 /* Action/Dope-sheet Editor */
 
+enum class AnimationChannelType : int8_t {
+  UNKNOWN = 0,
+  DATA,
+  SUMMARY,
+};
+
+enum AnimationChannelFlags : int8_t {
+  /* If set, the datapoints of a channel have to be recomputed. */
+  ANIM_CHANNEL_DIRTY_DATA = 1 << 0,
+  /* If set, the settings of a channel have to be recomputed. This is a separate flag because it is
+     considerably cheaper to do. */
+  ANIM_CHANNEL_DIRTY_SETTINGS = 1 << 1,
+};
+ENUM_OPERATORS(AnimationChannelFlags);
+
 /** Storage for Dope-sheet/Grease-Pencil Editor data. */
 struct bDopeSheet {
   /** Currently ID_SCE (for Dope-sheet), and ID_SC (for Grease Pencil). */
   ID *source = nullptr;
-  /** Cache for channels (only initialized when pinned). */ /* XXX not used! */
-  ListBase chanbase = {nullptr, nullptr};
 
   /** Object group for option to only include objects that belong to this Collection. */
   struct Collection *filter_grp = nullptr;
@@ -1172,11 +1189,6 @@ struct bDopeSheet {
   int renameIndex = 0;
 };
 
-struct SpaceAction_Runtime {
-  eSAction_Runtime_Flag flag = {};
-  char _pad0[7] = {};
-};
-
 struct SpaceActionOverlays {
   SpaceActionOverlays_Flag flag = {};
   /* BFA - 3D Sequencer: opacity multiplier for the layered/stacked strip indicators. */
@@ -1186,6 +1198,31 @@ struct SpaceActionOverlays {
    * sets the scene frame range (sfra/efra). */
   int clamp_lead_in = 0;
   int clamp_lead_out = 0;
+};
+
+/** DNA version of a ChannelIdentifier. */
+struct SpaceChannelDNAIdentifier {
+  ID *channel_owner_id = nullptr;
+  ID *channel_parent_id = nullptr;
+  const char *source_rna_path = nullptr;
+};
+
+/**
+ * UI state for an animation channel stored in DNA.
+ *
+ * This data is generated from runtime data, and only used for blendfile IO.
+ *
+ * \see #ChannelUIStateMap in ED_space_action.hh
+ */
+struct SpaceChannelDNAState {
+  struct SpaceChannelDNAState *next = nullptr, *prev = nullptr;
+
+  SpaceChannelDNAIdentifier identifier;
+
+  /* The remainder of the struct stores the actual UI state. */
+  uint8_t is_collapsed = false;
+  uint8_t _pad0[3] = {};
+  int32_t last_used = 0;
 };
 
 /* Action Editor Space. This is defined here instead of in DNA_space_types.h */
@@ -1221,11 +1258,16 @@ struct SpaceAction {
   DNA_DEPRECATED char autosnap = 0;
   char _pad1 = {};
   eTimeline_Cache_Flag cache_display = {};
-  char _pad2[4] = {};
+  char _pad2[2] = {};
 
   SpaceActionOverlays overlays;
 
-  SpaceAction_Runtime runtime;
+  /* These fields are obtained from #ed::animfilter::AnimfilterSpaceRuntime and only used for
+   * storage in blend files. Any other use should go through the runtime data. */
+  ListBaseT<struct SpaceChannelDNAState> channel_ui_states = {nullptr, nullptr};
+  SpaceChannelDNAIdentifier active_channel_identifier = {};
+
+  struct SpaceAction_Runtime *runtime = nullptr;
 };
 
 /* ************************************************ */

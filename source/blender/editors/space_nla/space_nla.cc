@@ -79,6 +79,13 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
   region->flag = RGN_FLAG_HIDDEN;
 
+  /* bfa tools */
+  region = BKE_area_region_new();
+  BLI_addtail(&snla->regionbase, region);
+  region->regiontype = RGN_TYPE_TOOLS;
+  region->alignment = RGN_ALIGN_LEFT;
+  region->flag = RGN_FLAG_HIDDEN;
+
   /* track list region */
   region = BKE_area_region_new();
   BLI_addtail(&snla->regionbase, region);
@@ -133,7 +140,6 @@ static void nla_free(SpaceLink *sl)
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
 
   if (snla->ads) {
-    BLI_freelistN(&snla->ads->chanbase);
     MEM_delete(snla->ads);
   }
 }
@@ -162,6 +168,19 @@ static SpaceLink *nla_duplicate(SpaceLink *sl)
 
   return reinterpret_cast<SpaceLink *>(snlan);
 }
+
+
+static void nla_tools_region_init(wmWindowManager *wm, ARegion *region)
+{
+  ED_region_panels_init(wm, region);
+  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
+}
+
+static void nla_tools_region_draw(const bContext *C, ARegion *region)
+{
+  ED_region_panels(C, region);
+}
+
 
 /* add handlers, stuff you only do once or on area/region changes */
 static void nla_track_region_init(wmWindowManager *wm, ARegion *region)
@@ -711,6 +730,19 @@ void ED_spacetype_nla()
   art->draw = nla_header_region_draw;
   art->listener = nla_footer_region_listener;
 
+  BLI_addhead(&st->regiontypes, art);
+
+  /* regions: tools */
+  art = MEM_new_zeroed<ARegionType>("spacetype nla region");
+  art->regionid = RGN_TYPE_TOOLS;
+  art->prefsizex = int(UI_TOOLBAR_WIDTH);
+  art->prefsizey = 50;
+  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
+  art->listener = nla_region_listener;
+  art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
+  art->snap_size = ED_region_generic_tools_region_snap_size;
+  art->init = nla_tools_region_init;
+  art->draw = nla_tools_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: tracks */

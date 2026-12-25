@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2026-08-25 20:13+0000\n"
 "Last-Translator: \"Mattis V.\" <mattis@users.noreply.translate.blender.org>\n"
 "Language-Team: German <https://translate.blender.org/projects/blender-ui/ui/de/>\n"
@@ -1196,8 +1196,7 @@ msgid "Show Menus"
 msgstr "Menüs zeigen"
 
 
-# BFA - reworded, Blender: "Show menus in the header"
-msgid "Show Show menus in the header"
+msgid "Show menus in the header"
 msgstr "Menüs in der Kopfleiste anzeigen"
 
 
@@ -14799,6 +14798,7 @@ msgid "Display As"
 msgstr "Anzeigen als"
 
 
+# BFA - reworded, Blender: "How to display object in viewport"
 msgid "How to display object in the viewport (has no effect in Rendered shading)"
 msgstr "Wie die Masche im Ansichtsfenster angezeigt werden soll"
 
@@ -19331,12 +19331,32 @@ msgid "Material slot name"
 msgstr "Materialsteckplatzname"
 
 
+msgid "Metaball"
+msgstr "Metaball"
+
+
+msgid "Instances"
+msgstr "Instanzen"
+
+
+msgid "Show/Hide"
+msgstr "Zeigen/Verbergen"
+
+
+msgid "Read"
+msgstr "Lesen"
+
+
+msgid "Sample"
+msgstr "Beispiel"
+
+
+msgid "Names"
+msgstr "Namen"
+
+
 msgid "Write"
 msgstr "Schreiben"
-
-
-msgid "Merge"
-msgstr "Zusammenführen"
 
 
 msgid "Primitives"
@@ -19347,24 +19367,12 @@ msgid "Import"
 msgstr "Importieren"
 
 
-msgid "Show/Hide"
-msgstr "Zeigen/Verbergen"
-
-
 msgid "Clean Up"
 msgstr "Aufräumen"
 
 
-msgid "Special Characters"
-msgstr "Sonderzeichen"
-
-
-msgid "Kerning"
-msgstr "Kerning"
-
-
-msgid "Metaball"
-msgstr "Metaball"
+msgid "Stroke"
+msgstr "Pinselstrich"
 
 
 msgid "Math"
@@ -19373,22 +19381,6 @@ msgstr "Mathe"
 
 msgid "UV"
 msgstr "UV"
-
-
-msgid "Read"
-msgstr "Lesen"
-
-
-msgid "Names"
-msgstr "Namen"
-
-
-msgid "Sample"
-msgstr "Beispiel"
-
-
-msgid "Stroke"
-msgstr "Pinselstrich"
 
 
 msgid "Pivot Point"
@@ -19409,14 +19401,6 @@ msgstr "Maskenbearbeitung"
 
 msgid "Vertex Group Locks"
 msgstr "Punktgruppen sperren"
-
-
-msgid "Linked"
-msgstr "Verknüpft"
-
-
-msgid "Layout"
-msgstr "Layout"
 
 
 msgid "Mirror"
@@ -19459,24 +19443,32 @@ msgid "Select All by Trait"
 msgstr "Alles nach Merkmal auswählen"
 
 
-msgid "Keying"
-msgstr "Schlüsselbilder"
-
-
 msgid "Select Linked"
 msgstr "Verknüpfte auswählen"
-
-
-msgid "Tracking"
-msgstr "Verfolgen"
 
 
 msgid "Select Loops"
 msgstr "Schleifen auswählen"
 
 
+msgid "Linked"
+msgstr "Verknüpft"
+
+
+msgid "Layout"
+msgstr "Layout"
+
+
 msgid "Assign Material"
 msgstr "Material zuweisen"
+
+
+msgid "Keying"
+msgstr "Schlüsselbilder"
+
+
+msgid "Tracking"
+msgstr "Verfolgen"
 
 
 msgid "Light"
@@ -19559,8 +19551,16 @@ msgid "Face Data"
 msgstr "Flächendaten"
 
 
-msgid "Instances"
-msgstr "Instanzen"
+msgid "Merge"
+msgstr "Zusammenführen"
+
+
+msgid "Special Characters"
+msgstr "Sonderzeichen"
+
+
+msgid "Kerning"
+msgstr "Kerning"
 
 
 msgid "Assets"
@@ -25970,8 +25970,10 @@ msgid "View Documentation"
 msgstr "Dokumentation ansehen"
 
 
-msgid "Load online manual"
-msgstr "Online Handbuch laden"
+# BFA - reworded, Blender: "Load online manual"
+# BFA - machine translated, please review
+msgid "Load online manual\nNote that this link leads to the online Blender manual. This is not officially part of Bforartists"
+msgstr "Online-Handbuch laden\nHinweis: Dieser Link führt zum Online-Handbuch von Blender. Es ist kein offizieller Teil von Bforartists"
 
 
 msgctxt "Operator"
@@ -34436,6 +34438,10 @@ msgid "New Collection"
 msgstr "Neue Sammlung"
 
 
+msgid "Rename"
+msgstr "Umbenennen"
+
+
 msgctxt "Operator"
 msgid "Deselect Objects"
 msgstr "Objekte abwählen"
@@ -34575,10 +34581,6 @@ msgstr "Unechten Benutzer hinzufügen"
 
 msgid "Clear Fake User"
 msgstr "Unechten Benutzer löschen"
-
-
-msgid "Rename"
-msgstr "Umbenennen"
 
 
 msgctxt "Operator"
@@ -38564,6 +38566,30 @@ msgid "Allow .blend file to execute scripts automatically, default available fro
 msgstr "Automatische Ausführung von Skripten in .blend-Datei erlauben, Standard verfügbar in Systemeinstellungen"
 
 
+msgid "Positive X axis"
+msgstr "Positive X Achse"
+
+
+msgid "Positive Y axis"
+msgstr "Positive Y Achse"
+
+
+msgid "Positive Z axis"
+msgstr "Positive ZAchse"
+
+
+msgid "Negative X axis"
+msgstr "Negative X Achse"
+
+
+msgid "Negative Y axis"
+msgstr "Negative Y Achse"
+
+
+msgid "Negative Z axis"
+msgstr "Negative Z Achse"
+
+
 msgctxt "Operator"
 msgid "Export to PDF"
 msgstr "Export zu PDF"
@@ -38629,30 +38655,6 @@ msgstr "Materialien exportieren"
 
 msgid "Export UVs"
 msgstr "UVs exportieren"
-
-
-msgid "Positive X axis"
-msgstr "Positive X Achse"
-
-
-msgid "Positive Y axis"
-msgstr "Positive Y Achse"
-
-
-msgid "Positive Z axis"
-msgstr "Positive ZAchse"
-
-
-msgid "Negative X axis"
-msgstr "Negative X Achse"
-
-
-msgid "Negative Y axis"
-msgstr "Negative Y Achse"
-
-
-msgid "Negative Z axis"
-msgstr "Negative Z Achse"
 
 
 msgid "Import OBJ groups as vertex groups"
@@ -46296,6 +46298,10 @@ msgid "Color balance modifier for sequence strip"
 msgstr "Farbbalance-Modifikator für Sequenzstreifen"
 
 
+msgid "Release"
+msgstr "Loslassen"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "RGB-Kurven-Modifikator für Sequenzstreifen"
 
@@ -48275,10 +48281,6 @@ msgstr "Haptische Dauer"
 
 msgid "Press"
 msgstr "Drücken"
-
-
-msgid "Release"
-msgstr "Loslassen"
 
 
 msgid "Operator Mode"
@@ -51085,8 +51087,8 @@ msgstr "Interpolationsmodus"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "Lockerungsmodus"
+msgid "Easing Type"
+msgstr "Lockerungstyp"
 
 
 msgid "Grease Pencil Objects"
@@ -51210,11 +51212,6 @@ msgid "Folders"
 msgstr "Ordner"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Aufräumen"
-
-
 msgid "Source List"
 msgstr "Quellliste"
 
@@ -51314,11 +51311,6 @@ msgstr "Asset Katalog:"
 
 msgid "Simple Name"
 msgstr "Einfacher Name"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Lockerungstyp"
 
 
 msgctxt "Operator"
@@ -51552,11 +51544,6 @@ msgstr "Vertikal Aufteilung"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Klang"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Umbenennen..."
 
 
 msgctxt "Operator"
@@ -51816,6 +51803,11 @@ msgstr "Interaktiver Spiegel"
 msgctxt "Operator"
 msgid "Swap Data"
 msgstr "Tauschdaten"
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "Umbenennen..."
 
 
 msgid "Raw"
@@ -53473,16 +53465,6 @@ msgstr "Scharfe Ecke"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Segment löschen"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Punkt löschen"
-
-
-msgctxt "Operator"
 msgid "Previous Character"
 msgstr "Vorheriger Buchstabe"
 
@@ -53626,11 +53608,6 @@ msgstr "Kanten löschen"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "Oberflächen überbrücken"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "Oberfläche löschen"
 
@@ -53687,11 +53664,6 @@ msgstr "Objektlage"
 msgctxt "Operator"
 msgid "Scale Radius"
 msgstr "Radius skalieren"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Flieh-Distanz (auswählen)"
 
 
 msgctxt "Operator"
@@ -55582,6 +55554,10 @@ msgid "Constructive modifier cannot be applied to multi-res data in sculpt mode"
 msgstr "Konstruktive Modifikatoren können nicht auf Mehrfach-Auflösungsdaten im Skulpturmodus angewandt werden"
 
 
+msgid "No frames to bake"
+msgstr "Keine Einzelbilder zum Backen"
+
+
 msgid "Modifier '%s' not in object '%s'"
 msgstr "Modifikator '%s' nicht in Objekt '%s'"
 
@@ -55684,10 +55660,6 @@ msgstr "Eckgruppe ist gesperrt"
 
 msgid "No active editable object"
 msgstr "Kein aktives editierbares Objekt"
-
-
-msgid "No frames to bake"
-msgstr "Keine Einzelbilder zum Backen"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -57950,16 +57922,20 @@ msgid "Random Roughness"
 msgstr "Zufällige Rauheit"
 
 
+msgid "Transmission Depth"
+msgstr "Transmissionstiefe"
+
+
+msgid "Emission Color"
+msgstr "Emissionsfarbe"
+
+
 msgid "Subsurface IOR"
 msgstr "Oberfläche IOR"
 
 
 msgid "Anisotropic Rotation"
 msgstr "Anisotropische Rotation"
-
-
-msgid "Emission Color"
-msgstr "Emissionsfarbe"
 
 
 msgid "View Vector"
@@ -58064,10 +58040,6 @@ msgstr "Glanztiefe"
 
 msgid "Transparent Depth"
 msgstr "Transparenztiefe"
-
-
-msgid "Transmission Depth"
-msgstr "Transmissionstiefe"
 
 
 msgid "From Min"
@@ -59856,8 +59828,9 @@ msgstr "Klangdaten, die auf eine externe oder gepackte Klangdatei verweisen"
 msgid "Sound sample file used by this Sound data"
 msgstr "Von diesen Klangdaten verwendete Klang-Sample-Datei"
 
+# BFA - reworded, Blender: "Speaker data-block for 3D audio speaker objects"
 # BFA - machine translated, please review
-msgid "Speaker data´for 3D audio speaker objects"
+msgid "Speaker data for 3D audio speaker objects"
 msgstr "Lautsprecherdaten für 3D-Audio-Lautsprecherobjekte"
 
 # BFA - machine translated, please review
@@ -73684,10 +73657,6 @@ msgid "Conflicts"
 msgstr "Konflikte"
 
 # BFA - machine translated, please review
-msgid "Conflicts: {:d}"
-msgstr "Konflikte: {:d}"
-
-# BFA - machine translated, please review
 msgid "Same key as \"{:s}\", which is listed first and runs instead"
 msgstr "Gleiche Taste wie „{:s}“, das weiter oben steht und stattdessen ausgeführt wird"
 
@@ -73758,8 +73727,8 @@ msgid "Turn off the shortcuts that are listed before this one in its key map and
 msgstr "Die Tastenkürzel deaktivieren, die in dieser Tastenbelegung vor diesem stehen und dieselbe Taste verwenden, damit dieses ausgeführt wird"
 
 # BFA - machine translated, please review
-msgid "Identifier of the shortcut, -1 to show all conflicts"
-msgstr "Kennung des Tastenkürzels, -1 zeigt alle Konflikte"
+msgid "Identifier of the shortcut, -1 to go back to the list you came from"
+msgstr "Kennung des Tastenkürzels, -1 für zurück zur vorherigen Liste"
 
 # BFA - machine translated, please review
 msgid "Identifier of the shortcut to keep"
@@ -73778,8 +73747,8 @@ msgid "Show only the shortcuts that use the same key as another shortcut, so one
 msgstr "Nur die Tastenkürzel anzeigen, die dieselbe Taste wie ein anderes Tastenkürzel verwenden, sodass eines davon möglicherweise nie ausgeführt wird"
 
 # BFA - machine translated, please review
-msgid "Show all the shortcuts that share a key with another one"
-msgstr "Alle Tastenkürzel anzeigen, die sich eine Taste mit einem anderen teilen"
+msgid "Go back to the list you came from"
+msgstr "Zurück zur vorherigen Liste"
 
 # BFA - machine translated, please review
 msgid "Quick Shortcuts"
@@ -74098,5 +74067,795 @@ msgid "1 mouse or turned off shortcut is unticked"
 msgstr "1 Tastenkürzel der Maus oder ausgeschaltetes Tastenkürzel ist nicht angehakt"
 
 # BFA - machine translated, please review
-msgid "Turn the filters of the list of shortcuts off or on again"
-msgstr "Die Filter der Tastenkürzel-Liste aus- oder wieder einschalten"
+msgid "Show only the shortcuts that pass the filters of the dropdown next to this button"
+msgstr "Nur die Tastenkürzel zeigen, die die Filter des Dropdown-Menüs neben dieser Schaltfläche erfüllen"
+
+# BFA - machine translated, please review
+msgid "Key maps that are in no other section"
+msgstr "Tastenbelegungen, die in keinem anderen Bereich stehen"
+
+# BFA - machine translated, please review
+msgid "Image & UV"
+msgstr "Bild & UV"
+
+# BFA - machine translated, please review
+msgid "Window & Interface"
+msgstr "Fenster & Oberfläche"
+
+# BFA - machine translated, please review
+msgid "Text & Console"
+msgstr "Text & Konsole"
+
+# BFA - machine translated, please review
+msgid "Modal & Tools"
+msgstr "Modal & Werkzeuge"
+
+# BFA - machine translated, please review
+msgid "No shortcut matches the filters"
+msgstr "Kein Tastenkürzel passt zu den Filtern"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the window, the screen, the interface, view navigation and the preferences"
+msgstr "Tastenkürzel des Fensters, des Bildschirms, der Oberfläche, der Ansichtsnavigation und der Einstellungen"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the 3D View and its modes and tools"
+msgstr "Tastenkürzel der 3D-Ansicht mit ihren Modi und Werkzeugen"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Graph Editor, Dopesheet, NLA Editor, timeline, markers and animation channels"
+msgstr "Tastenkürzel des Graph-Editors, des Dopesheets, des NLA-Editors, der Zeitleiste, der Marker und der Animationskanäle"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Image Editor, UV Editor and image painting"
+msgstr "Tastenkürzel des Bild-Editors, des UV-Editors und des Bildmalens"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Node Editor and its tools"
+msgstr "Tastenkürzel des Node-Editors und seiner Werkzeuge"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Video Sequencer"
+msgstr "Tastenkürzel des Video-Sequenzers"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Movie Clip Editor and of mask editing"
+msgstr "Tastenkürzel des Movie-Clip-Editors und der Maskenbearbeitung"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of Grease Pencil"
+msgstr "Tastenkürzel von Grease Pencil"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Outliner"
+msgstr "Tastenkürzel des Outliners"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Properties Editor"
+msgstr "Tastenkürzel des Eigenschaften-Editors"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the File Browser and the asset browsers"
+msgstr "Tastenkürzel des Dateibrowsers und der Asset-Browser"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Text Editor, the Python Console and the Info Editor"
+msgstr "Tastenkürzel des Text-Editors, der Python-Konsole und des Info-Editors"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of the Spreadsheet"
+msgstr "Tastenkürzel der Tabellenansicht"
+
+# BFA - machine translated, please review
+msgid "Shortcuts that work while an operator or a gesture runs, gizmos and generic tools"
+msgstr "Tastenkürzel, die während eines Operators oder einer Geste gelten, Gizmos und allgemeine Werkzeuge"
+
+# BFA - machine translated, please review
+msgid "{:d} sections"
+msgstr "{:d} Bereiche"
+
+# BFA - machine translated, please review
+msgid "Sections"
+msgstr "Bereiche"
+
+# BFA - machine translated, please review
+msgid "Tick all sections"
+msgstr "Alle Bereiche anhaken"
+
+# BFA - machine translated, please review
+msgid "Untick all sections"
+msgstr "Alle Bereiche abwählen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Tick Sections"
+msgstr "Bereiche anhaken"
+
+# BFA - machine translated, please review
+msgid "One conflict: {:d} shortcuts share a key"
+msgstr "Ein Konflikt: {:d} Tastenkürzel teilen eine Taste"
+
+# BFA - machine translated, please review
+msgid "All Shortcuts"
+msgstr "Alle Tastenkürzel"
+
+# BFA - machine translated, please review
+msgid "Shortcuts of \"{:s}\""
+msgstr "Tastenkürzel von \"{:s}\""
+
+# BFA - machine translated, please review
+msgid "No sections"
+msgstr "Keine Bereiche"
+
+# BFA - machine translated, please review
+msgid "{:s}: {:d}"
+msgstr "{:s}: {:d}"
+
+# BFA - reworded, Blender: "Pick DOF Distance"
+msgctxt "Operator"
+msgid "DOF Distance (Pick)"
+msgstr "Flieh-Distanz (auswählen)"
+
+# BFA - kept, Blender dropped this string, still used in scripts/startup/bl_ui/space_view3d.py
+msgctxt "Operator"
+msgid "Delete Segment"
+msgstr "Segment löschen"
+
+# BFA - reworded, Blender: "Evaluate the namespace up until the cursor and give a list of options or complete the name if there is only one"
+msgid "Console Autocomplete\nEvaluate the namespace up until the cursor and give a list of options or complete the name if there is only one"
+msgstr "Namensraum bis zum Cursor auswerten und eine Liste von Optionen ausgeben oder den Namen vervollständigen, wenn es nur einen gibt"
+
+# BFA - reworded, Blender: "Print a message when the terminal initializes"
+msgid "Console Banner\nPrint a message when the terminal initializes"
+msgstr "Meldung ausgeben, wenn sich die Konsole initialisiert"
+
+# BFA - reworded, Blender: "Set the current language for this console"
+msgid "Console Language\nSet the current language for this console"
+msgstr "Aktuelle Sprache für diese Konsole festlegen"
+
+# BFA - reworded, Blender: "Edit image in an external application"
+msgid "Image Edit Externally\nEdit image in an external application"
+msgstr "Bild in einem externen Programm bearbeiten"
+
+# BFA - reworded, Blender: "Play back rendered frames/movies using an external player"
+msgid "Play Rendered Animation\nPlay back rendered frames/movies using an external player"
+msgstr "Gerenderte Einzelbilder/Filme mit einem externen Programm abspielen"
+
+# BFA - reworded, Blender: "Enable F-Curve modifiers"
+msgid "Enable F-Curve modifiers\nEnables or disables existing F-Curve modifiers"
+msgstr "Aktiviere F-Kurven Modifikator"
+
+# BFA - reworded, Blender: "Join selected objects into active object"
+msgid "Join selected objects into active object\nSelect first object, hold down shift, select second object\nThen perform the join tool"
+msgstr "Ausgewählte Objekte an aktives Objekt anschließen"
+
+# BFA - reworded, Blender: "Hide unselected rather than selected curves"
+msgid "Unselected\nHide unselected rather than selected curves"
+msgstr "Nicht ausgewählte statt ausgewählte Kurven ausblenden"
+
+# BFA - reworded, Blender: "Color strength for new strokes (affect alpha factor of color)"
+msgid "Color strength for new strokes (affect alpha factor of color)\nHotkey in the default keymap: C"
+msgstr "Farbstärke für neue Striche (Beeinflusst den Alphafaktors der Farbe)"
+
+# BFA - reworded, Blender: "How powerful the effect of the brush is when applied"
+msgid "How powerful the effect of the brush is when applied\nHotkey in the default keymap: C"
+msgstr "Wie stark der Effekt des Pinsels beim Anwenden ist"
+
+# BFA - reworded, Blender: "Weight to assign in vertex groups"
+msgid "Weight to assign in vertex groups\nHotkey in default keymap: V"
+msgstr "Gewicht in Knotengruppen bestimmen"
+
+# BFA - reworded, Blender: "Radius of the brush in pixels"
+msgid "Radius of the brush in pixels\nHotkey in the default keymap: X"
+msgstr "Pinselradius in Pixeln"
+
+# BFA - reworded, Blender: "Brush strength"
+msgid "Brush strength\nHotkey in the default keymap: C"
+msgstr "Pinselstärke"
+
+# BFA - reworded, Blender: "Show material color"
+msgid "Show material color\nExclusive to Eevee and Cycles, not Workspace"
+msgstr "Materialfarbe anzeigen"
+
+# BFA - reworded, Blender: "Display faces over the image"
+msgid "Display faces over the image\nDoes not work when Display Stretch is active"
+msgstr "Zeigt Flächen über dem Bild an"
+
+# BFA - reworded, Blender: "Number of subdivisions between grid lines"
+msgid "Number of subdivisions between grid lines\nJust active with a Unit System of None"
+msgstr "Anzahl der Unterteilungen zwischen den Rasterlinien"
+
+# BFA - reworded, Blender: "Refine tangential coefficients of distortion model during camera solving"
+msgid "Refine tangential coefficients of distortion model during camera solving\nActivates with camera lens distortion model Brown\nSee sidebar > Track > Camera > Lens Distortion "
+msgstr "Verfeinern Sie tangentiale Koeffizienten des Verzerrungsmodells während der Kameralösung"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Extrude region together along the average normal"
+msgid "Extrude Region\nExtrude region together along the average normal\nHotkey Only Tool! Please use the hotkey to use this tool"
+msgstr "Region extrudieren\nRegion gemeinsam entlang der durchschnittlichen Normalen extrudieren\nNur per Tastenkürzel! Bitte das Tastenkürzel verwenden, um dieses Werkzeug zu benutzen"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Select face loop under the cursor"
+msgid "Select face loop under the cursor\nMouse Operator, please use the mouse"
+msgstr "Flächenschleife unter dem Cursor auswählen\nMaus-Operator, bitte die Maus verwenden"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Set 2D cursor location"
+msgid "Set 2D cursor location\nHotkey only Tool. Please use the hotkey in the 2D View"
+msgstr "Position des 2D-Cursors festlegen\nNur per Tastenkürzel. Bitte das Tastenkürzel in der 2D Ansicht verwenden"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Set the location of the 3D cursor"
+msgid "Set the location of the 3D cursor\nHotkey Only Tool. Please use the hotkey in the 3D View"
+msgstr "Position des 3D-Cursors festlegen\nNur per Tastenkürzel. Bitte das Tastenkürzel in der 3D Ansicht verwenden"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Set 2D cursor location"
+msgid "Set 2D cursor location\nHotkey Only Tool. Please use the hotkey in the 2D View"
+msgstr "Position des 2D-Cursors festlegen\nNur per Tastenkürzel. Bitte das Tastenkürzel in der 2D Ansicht verwenden"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Affect only vertices connected to the active vertex under the brush"
+msgid "Affect only vertices connected to the active vertex under the brush \nGlobal Auto Masking from Header will override brush settings"
+msgstr "Nur Vertices beeinflussen, die mit dem aktiven Vertex unter dem Pinsel verbunden sind\nGlobale Automaskierung aus der Kopfleiste überschreibt die Pinseleinstellungen"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Do not affect vertices on peaks, based on the surface curvature"
+msgid "Do not affect vertices on peaks, based on the surface curvature \nGlobal Auto Masking from Header will override brush settings"
+msgstr "Vertices auf Spitzen nicht beeinflussen, basierend auf der Oberflächenkrümmung\nGlobale Automaskierung aus der Kopfleiste überschreibt die Pinseleinstellungen"
+
+# BFA - machine translated, please review
+# BFA - reworded, Blender: "Do not affect vertices within crevices, based on the surface curvature"
+msgid "Do not affect vertices within crevices, based on the surface curvature \nGlobal Auto Masking from Header will override brush settings"
+msgstr "Vertices in Vertiefungen nicht beeinflussen, basierend auf der Oberflächenkrümmung\nGlobale Automaskierung aus der Kopfleiste überschreibt die Pinseleinstellungen"
+
+# BFA - machine translated, please review
+msgid "Remove \nShift + Click to set users to zero, data will then not be saved\nTo delete the file completely make sure it has no Fake User assigned\nThen either restart Bforartists, or Purge the file"
+msgstr "Entfernen\nUmschalt + Klick setzt die Benutzer auf null, die Daten werden dann nicht gespeichert\nUm die Datei vollständig zu löschen, sicherstellen, dass kein unechter Benutzer zugewiesen ist\nDanach entweder Bforartists neu starten oder die Datei bereinigen"
+
+# BFA - kept, same text as the default context entry, used in scripts/startup/bl_ui/space_outliner.py
+msgctxt "Operator"
+msgid "Clean Up"
+msgstr "Aufräumen"
+
+# BFA - machine translated, please review
+msgid "Tear Off Panel"
+msgstr "Panel abtrennen"
+
+# BFA - machine translated, please review
+msgid "Tear Off Stack"
+msgstr "Stapel abtrennen"
+
+# BFA - machine translated, please review
+msgid "Show the key maps that are in no other entry of the tree"
+msgstr "Die Tastenbelegungen anzeigen, die in keinem anderen Eintrag des Baums stehen"
+
+# BFA - machine translated, please review
+msgid "Not used by any tool"
+msgstr "Von keinem Werkzeug verwendet"
+
+# BFA - machine translated, please review
+msgid "Add a new panel toggle to the currently selected panel"
+msgstr "Einen neuen Panel-Umschalter zum aktuell ausgewählten Panel hinzufügen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "New Panel Checkbox"
+msgstr "Neues Panel-Kontrollkästchen"
+
+# BFA - machine translated, please review
+msgid "Move the selected items in the specified direction\nYou can also alternatively drag and drop the selected items to reorder"
+msgstr "Die ausgewählten Elemente in die angegebene Richtung verschieben\nDie ausgewählten Elemente können auch per Ziehen und Ablegen neu angeordnet werden"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Move Selected Items"
+msgstr "Ausgewählte Elemente verschieben"
+
+# BFA - machine translated, please review
+msgid "Specifies which direction the selected items are moved towards"
+msgstr "Gibt an, in welche Richtung die ausgewählten Elemente verschoben werden"
+
+# BFA - machine translated, please review
+msgid "Use selected objects as smoke emitters\nSaving scene and baking the simulation is required for rendering\nBake button is in Physics Properties - Smoke Panel - Cache Subtab"
+msgstr "Ausgewählte Objekte als Rauchemitter verwenden\nZum Rendern muss die Szene gespeichert und die Simulation gebacken werden\nDie Schaltfläche zum Backen befindet sich in den Physik-Eigenschaften - Rauch-Panel - Cache-Unterreiter"
+
+# BFA - machine translated, please review
+msgid "Move the active layer to the specified direction\nYou can also alternatively drag and drop the active layer or group to reorder and change hierarchy"
+msgstr "Die aktive Ebene in die angegebene Richtung verschieben\nDie aktive Ebene oder Gruppe kann auch per Ziehen und Ablegen neu angeordnet werden, um die Hierarchie zu ändern"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Stash"
+msgstr "Ablegen"
+
+# BFA - machine translated, please review
+msgid "Show Frame Range"
+msgstr "Bildbereich anzeigen"
+
+# BFA - machine translated, please review
+msgid "Zoom {:g}% ({:d}:{:d})"
+msgstr "Zoom {:g}% ({:d}:{:d})"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Selected to Cursor (Offset),"
+msgstr "Ausgewähltes zu Cursor (Versatz),"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Dynamic Grid"
+msgstr "Dynamisches Raster"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Clear Shape"
+msgstr "Form löschen"
+
+# BFA - machine translated, please review
+msgid "Preview During Transform"
+msgstr "Vorschau während der Transformation"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Remove Gap"
+msgstr "Lücke entfernen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Remove Gap (All)"
+msgstr "Lücke entfernen (Alle)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Insert Gap"
+msgstr "Lücke einfügen"
+
+# BFA - machine translated, please review
+msgid "Hold Split"
+msgstr "Hart teilen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Hold Split"
+msgstr "Hart teilen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Delete Retiming Key"
+msgstr "Retiming-Schlüssel löschen"
+
+# BFA - machine translated, please review
+msgid "Select a movie or sound strip."
+msgstr "Einen Film- oder Audiostreifen auswählen."
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Mesh Edit"
+msgstr "Mesh bearbeiten"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "X Global"
+msgstr "X Global"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Y Global"
+msgstr "Y Global"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Z Global"
+msgstr "Z Global"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "X Local"
+msgstr "X Lokal"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Y Local"
+msgstr "Y Lokal"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Z Local"
+msgstr "Z Lokal"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Faces/Edges by Vertices"
+msgstr "Flächen/Kanten nach Punkten"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Invert Visible Face Sets"
+msgstr "Sichtbare Flächengruppen umkehren"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Hue Saturation Value"
+msgstr "Farbton, Sättigung, Wert"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Dissolve Unselected"
+msgstr "Nicht ausgewählte auflösen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Simplify (Fixed)"
+msgstr "Vereinfachen (Fest)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Simplify (Adaptive)"
+msgstr "Vereinfachen (Adaptiv)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Simplify (Sample)"
+msgstr "Vereinfachen (Stichprobe)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Simplify (Merge)"
+msgstr "Vereinfachen (Zusammenführen)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Adaptative"
+msgstr "Adaptiv"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Add New Vertex Group"
+msgstr "Neue Punktgruppe hinzufügen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Corner Round"
+msgstr "Ecke rund"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Corner Flat"
+msgstr "Ecke flach"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Corner Sharp"
+msgstr "Ecke scharf"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Boundary Strokes"
+msgstr "Begrenzungsstriche"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Boundary Strokes all Frames"
+msgstr "Begrenzungsstriche aller Einzelbilder"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Delete Loose Points"
+msgstr "Lose Punkte löschen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Delete Duplicated Frames"
+msgstr "Doppelte Einzelbilder löschen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Recalculate Geometry"
+msgstr "Geometrie neu berechnen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "With Empty Groups"
+msgstr "Mit leeren Gruppen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "With Automatic Weights"
+msgstr "Mit automatischer Gewichtung"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Change Bone Layers"
+msgstr "Knochenebenen ändern"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Polygon Curve"
+msgstr "Polygonkurve"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Visual Geometry and Join"
+msgstr "Visuelle Geometrie und Zusammenführen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Visual Geometry and Boolean"
+msgstr "Visuelle Geometrie und Boolean"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Visual Geometry and Remesh"
+msgstr "Visuelle Geometrie und Remesh"
+
+# BFA - machine translated, please review
+msgid "Tear-Off Menus and Panels"
+msgstr "Abtrennbare Menüs und Panels"
+
+# BFA - machine translated, please review
+msgid "Pin\nChannels are visible in Graph Editor for editing"
+msgstr "Anheften\nKanäle sind im Graph-Editor zum Bearbeiten sichtbar"
+
+# BFA - machine translated, please review
+msgid "Add a new bone collection\nTo create a child collection, click and drag an existing collection onto a parent collection"
+msgstr "Neue Knochensammlung hinzufügen\nUm eine untergeordnete Sammlung zu erstellen, eine vorhandene Sammlung per Ziehen auf eine übergeordnete Sammlung legen"
+
+# BFA - machine translated, please review
+msgid "Sample depth from the 3D view\nHotkey only tool with crazy design! This button is not clickable!\nYou need to be with the mouse over the Focus Distance slider\nThen press the hotkey"
+msgstr "Tiefe aus der 3D-Ansicht abtasten\nNur-Tastenkürzel-Werkzeug mit verrücktem Design! Diese Schaltfläche ist nicht anklickbar!\nDer Mauszeiger muss sich über dem Schieberegler für den Fokusabstand befinden\nDann das Tastenkürzel drücken"
+
+# BFA - machine translated, please review
+msgid "Shift Left Mouse Drag"
+msgstr "Umschalt + Linke Maustaste ziehen"
+
+# BFA - machine translated, please review
+msgid "Not available"
+msgstr "Nicht verfügbar"
+
+# BFA - machine translated, please review
+msgid "Open Node Editor"
+msgstr "Node-Editor öffnen"
+
+# BFA - machine translated, please review
+msgid "Draw Fill Guides"
+msgstr "Füllhilfslinien zeichnen"
+
+# BFA - machine translated, please review
+msgid "Cut into selected items at an angle to create bevel or chamfer\nVertex Bevel is a separated tool, but has the same functionality\nActivate the tool, then drag mouse until the geometry changes\nFiner adjustments can be done in the Last operator panel then"
+msgstr "In ausgewählte Elemente schräg einschneiden, um eine Abschrägung oder Fase zu erzeugen\nPunkt-Abschrägen ist ein separates Werkzeug mit gleicher Funktion\nWerkzeug aktivieren und die Maus ziehen, bis sich die Geometrie verändert\nFeinere Anpassungen sind danach im Panel „Letzte Operation“ möglich"
+
+# BFA - machine translated, please review
+msgid "Select face loop under the cursor and add it to the current selection\nMouse Operator, please use the mouse"
+msgstr "Flächenschleife unter dem Cursor auswählen und zur aktuellen Auswahl hinzufügen\nMaus-Operator, bitte die Maus verwenden"
+
+# BFA - machine translated, please review
+msgid "Remove the face loop under the cursor from the selection\nMouse Operator, please use the mouse"
+msgstr "Flächenschleife unter dem Cursor aus der Auswahl entfernen\nMaus-Operator, bitte die Maus verwenden"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Separate (Copy)"
+msgstr "Trennen (Kopieren)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Separate (Move)"
+msgstr "Trennen (Verschieben)"
+
+# BFA - machine translated, please review
+msgid "Scale image so fits in preview"
+msgstr "Bild so skalieren, dass es in die Vorschau passt"
+
+# BFA - machine translated, please review
+msgid "Scale image so it fills preview completely"
+msgstr "Bild so skalieren, dass es die Vorschau vollständig ausfüllt"
+
+# BFA - machine translated, please review
+msgid "Stretch image so it fills preview"
+msgstr "Bild so strecken, dass es die Vorschau ausfüllt"
+
+# BFA - machine translated, please review
+msgid "Move the active asset library up or down"
+msgstr "Die aktive Asset-Bibliothek nach oben oder unten verschieben"
+
+# BFA - machine translated, please review
+msgid "Which way to move the active library"
+msgstr "In welche Richtung die aktive Bibliothek verschoben wird"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Snap Selection to Cursor(Keep Offset)"
+msgstr "Auswahl zum Cursor einrasten (Versatz beibehalten)"
+
+# BFA - machine translated, please review
+msgid "{} to constrain to plane"
+msgstr "{} zum Einschränken auf die Ebene"
+
+# BFA - machine translated, please review
+msgid "{} to duplicate"
+msgstr "{} zum Duplizieren"
+
+# BFA - machine translated, please review
+msgid "{} to duplicate linked"
+msgstr "{} zum verknüpften Duplizieren"
+
+# BFA - machine translated, please review
+msgid "{} to extrude"
+msgstr "{} zum Extrudieren"
+
+# BFA - machine translated, please review
+msgid "{} to use precision"
+msgstr "{} für Präzisionsmodus"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Mirror X Y Z Local"
+msgstr "X Y Z Lokal spiegeln"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Mirror X Y Z Global"
+msgstr "X Y Z Global spiegeln"
+
+# BFA - machine translated, please review
+msgid "Make panel background fully transparent"
+msgstr "Panel-Hintergrund vollständig transparent machen"
+
+# BFA - machine translated, please review
+msgid "Run the gizmo's primary operator (transform)"
+msgstr "Den primären Operator des Gizmos ausführen (Transformation)"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "File New"
+msgstr "Neue Datei"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Tear-Off Menu"
+msgstr "Menü abtrennen"
+
+# BFA - machine translated, please review
+msgid "Tear-Off menu to a persistent floating window"
+msgstr "Menü in ein dauerhaftes schwebendes Fenster abtrennen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Close Menu"
+msgstr "Menü schließen"
+
+# BFA - machine translated, please review
+msgid "Close the torn-off menu"
+msgstr "Das abgetrennte Menü schließen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Collapse Menu"
+msgstr "Menü einklappen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Tear-Off Enum Menu"
+msgstr "Enum-Menü abtrennen"
+
+# BFA - machine translated, please review
+msgid "Tear-Off this list to a persistent floating window"
+msgstr "Diese Liste in ein dauerhaftes schwebendes Fenster abtrennen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Tear-Off Panel"
+msgstr "Panel abtrennen"
+
+# BFA - machine translated, please review
+msgid "Tear-Off panel to a persistent floating window"
+msgstr "Panel in ein dauerhaftes schwebendes Fenster abtrennen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Collapse Panel"
+msgstr "Panel einklappen"
+
+# BFA - machine translated, please review
+msgctxt "Operator"
+msgid "Close Panel"
+msgstr "Panel schließen"
+
+# BFA - machine translated, please review
+msgid "Close the torn-off panel"
+msgstr "Das abgetrennte Panel schließen"
+
+# BFA - reworded, Blender: "Remove the given rule from the given Dynamic Override data-block"
+# BFA - machine translated, please review
+msgid "Remove the given rule from the given Dynamic Override data"
+msgstr "Die angegebene Regel aus dem angegebenen Datenblock der dynamischen Überschreibung entfernen"
+
+# BFA - reworded, Blender: "Remove the given property (or all properties matching the partial given RNA path) from the given rule from the given Dynamic Override data-block"
+# BFA - machine translated, please review
+msgid "Remove the given property (or all properties matching the partial given RNA path) from the given rule from the given Dynamic Override data"
+msgstr "Die angegebene Eigenschaft (oder alle Eigenschaften, die zum angegebenen Teil-RNA-Pfad passen) aus der angegebenen Regel des angegebenen Datenblocks der dynamischen Überschreibung entfernen"
+
+# BFA - reworded, Blender: "Mute or unmute the given property (or all properties matching the partial given RNA path) from the given rule from the given Dynamic Override data-block"
+# BFA - machine translated, please review
+msgid "Mute or unmute the given property (or all properties matching the partial given RNA path) from the given rule from the given Dynamic Override data"
+msgstr "Die angegebene Eigenschaft (oder alle Eigenschaften, die zum angegebenen Teil-RNA-Pfad passen) der angegebenen Regel des angegebenen Datenblocks der dynamischen Überschreibung stummschalten oder die Stummschaltung aufheben"
+
+# BFA - reworded, Blender: "Dynamic override of: '{}' data-block, {}"
+# BFA - machine translated, please review
+msgid "Dynamic override of: '{}' data, {}"
+msgstr "Dynamische Überschreibung von: Datenblock „{}“, {}"
+
+# BFA - reworded, Blender: "Indirect library data-block, click to make local if unused by other linked data-blocks, Shift + Click to create a library override hierarchy"
+# BFA - machine translated, please review
+msgid "Indirect library data, click to make local if unused by other linked data, Shift + Click to create a library override hierarchy"
+msgstr "Indirekter Bibliotheks-Datenblock, Klick macht ihn lokal, wenn er von keinen anderen verknüpften Datenblöcken verwendet wird, Umschalt + Klick erstellt eine Bibliotheks-Überschreibungshierarchie"
+
+# BFA - reworded, Blender: "Show Dynamic Override data-blocks"
+# BFA - machine translated, please review
+msgid "Show Dynamic Override data"
+msgstr "Datenblöcke der dynamischen Überschreibung anzeigen"
+
+# BFA - reworded, Blender: "Dynamic Overrides data-blocks"
+# BFA - machine translated, please review
+msgid "Dynamic Overrides data"
+msgstr "Datenblöcke der dynamischen Überschreibungen"
+
+# BFA - reworded, Blender: "Dynamic override rule does not exist in this dynamic override data-block"
+# BFA - machine translated, please review
+msgid "Dynamic override rule does not exist in this dynamic override data"
+msgstr "Die Regel der dynamischen Überschreibung existiert in diesem Datenblock der dynamischen Überschreibung nicht"
+
+# BFA - reworded, Blender: "Type of data-block that can be used as target by this rule"
+# BFA - machine translated, please review
+msgid "Type of data that can be used as target by this rule"
+msgstr "Datenblocktyp, der von dieser Regel als Ziel verwendet werden kann"
+
+# BFA - reworded, Blender: "Target Data-Block"
+# BFA - machine translated, please review
+msgid "Target Data"
+msgstr "Zieldatenblock"
+
+# BFA - reworded, Blender: "Data-block affected by this rule"
+# BFA - machine translated, please review
+msgid "Data affected by this rule"
+msgstr "Von dieser Regel betroffener Datenblock"
+
+# BFA - reworded, Blender: "Dynamic override rule for a given data-block properties"
+# BFA - machine translated, please review
+msgid "Dynamic override rule for the properties of given data"
+msgstr "Regel der dynamischen Überschreibung für die Eigenschaften eines gegebenen Datenblocks"
+
+# BFA - reworded, Blender: "Data-block affected by the rule"
+# BFA - machine translated, please review
+msgid "Data affected by the rule"
+msgstr "Von der Regel betroffener Datenblock"
+
+# BFA - reworded, Blender: "New name for the data-block"
+# BFA - machine translated, please review
+msgid "New name for the data"
+msgstr "Neuer Name für den Datenblock"
+
+# BFA - reworded, Blender: "New dynamic override data-block"
+# BFA - machine translated, please review
+msgid "New dynamic override data"
+msgstr "Neuer Datenblock der dynamischen Überschreibung"
+
+# BFA - reworded, Blender: "Decrement user counter of all data-blocks used by this dynamic override data"
+# BFA - machine translated, please review
+msgid "Decrement user counter of all data used by this dynamic override data"
+msgstr "Benutzerzähler aller von diesem Datenblock der dynamischen Überschreibung verwendeten Datenblöcke verringern"
+
+# BFA - reworded, Blender: "Data-Block Type"
+# BFA - reused translation of "Data Type"
+msgctxt "ID"
+msgid "Data Type"
+msgstr "Datentyp"
+
+# BFA - machine translated, please review
+msgid "Base rotation of the brush tip around its center\nHotkey in the default keymap: V"
+msgstr "Grunddrehung der Pinselspitze um ihren Mittelpunkt\nTastenkürzel in der Standard-Tastenbelegung: V"
+
+# BFA - machine translated, please review
+msgid "Rotation of the stencil texture\nHotkey in the default keymap: Ctrl RMB drag\nMask texture hotkey in the default keymap: Ctrl Alt RMB drag"
+msgstr "Drehung der Schablonentextur\nTastenkürzel in der Standard-Tastenbelegung: Strg + Ziehen mit rechter Maustaste\nTastenkürzel für die Maskentextur in der Standard-Tastenbelegung: Strg + Alt + Ziehen mit rechter Maustaste"

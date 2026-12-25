@@ -1948,10 +1948,10 @@ static void v3d_editvertex_buts(
                         -tilt_limit,
                         tilt_limit,
                         TIP_("Tilt of curve control points"));
-        blender::ui::button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        blender::ui::button_number_step_size_set(but, 1);
-        blender::ui::button_number_precision_set(but, 3);
-        blender::ui::button_unit_type_set(but, PROP_UNIT_ROTATION);
+        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(but, 1);
+        button_number_precision_set(but, 3);
+        button_unit_type_set(but, PROP_UNIT_ROTATION);
       }
 
       blender::ui::block_layout_set_current(block, layout); /*bfa*/
@@ -3080,10 +3080,9 @@ static void handle_curves_knot_mode(bContext *C, void * /*arg1*/, void * /*arg2*
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
          bke::CurvesGeometry &curves) {
-        const OffsetIndices<int> src_custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
-        /* Ensure `src_custom_knots_by_curve` will not get deleted. */
-        const SharedCache<Vector<int>> custom_knot_offsets_cache =
-            curves.runtime->custom_knot_offsets_cache;
+        /* Copy the offsets, because modifying the curves invalidates them. */
+        const Array<int> src_custom_knot_offsets(curves.nurbs_custom_knots_by_curve().data());
+        const OffsetIndices<int> src_custom_knots_by_curve(src_custom_knot_offsets);
         const Span<float> src_custom_knots = curves.nurbs_custom_knots();
         const ImplicitSharingInfo *knots_sharing_info = curves.runtime->custom_knots_sharing_info;
         if (knots_sharing_info != nullptr) {
@@ -3124,10 +3123,9 @@ static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
         const MutableSpan<int8_t> nurbs_knot_modes = curves.nurbs_knots_modes_for_write();
         const MutableSpan<int8_t> orders = curves.nurbs_orders_for_write();
 
-        const OffsetIndices<int> src_custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
-        /* Ensure `src_custom_knots_by_curve` will not get deleted. */
-        const SharedCache<Vector<int>> custom_knot_offsets_cache =
-            curves.runtime->custom_knot_offsets_cache;
+        /* Copy the offsets, because modifying the curves invalidates them. */
+        const Array<int> src_custom_knot_offsets(curves.nurbs_custom_knots_by_curve().data());
+        const OffsetIndices<int> src_custom_knots_by_curve(src_custom_knot_offsets);
         const Span<float> src_custom_knots = curves.nurbs_custom_knots();
         const ImplicitSharingInfo *knots_sharing_info = curves.runtime->custom_knots_sharing_info;
         if (knots_sharing_info != nullptr) {

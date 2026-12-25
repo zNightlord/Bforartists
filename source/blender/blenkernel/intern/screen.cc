@@ -290,6 +290,7 @@ IDTypeInfo IDType_ID_SCR = {
     .init_data = screen_init_data,
     .copy_data = screen_copy_data,
     .free_data = screen_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = screen_foreach_id,
     .foreach_cache = nullptr,
@@ -502,11 +503,10 @@ ARegion *BKE_area_region_copy(const SpaceType *st, const ARegion *region)
     if (art && art->duplicate) {
       dst->regiondata = art->duplicate(region->regiondata);
     }
-    else if (region->flag & RGN_FLAG_TEMP_REGIONDATA) {
-      dst->regiondata = nullptr;
-    }
     else {
-      dst->regiondata = MEM_dupalloc_void(region->regiondata);
+      /* Region types storing persistent data must have a duplicate callback. */
+      BLI_assert(region->flag & RGN_FLAG_TEMP_REGIONDATA);
+      dst->regiondata = nullptr;
     }
   }
 
@@ -1748,6 +1748,21 @@ static void direct_link_area(BlendDataReader *reader, ScrArea *area)
    * failed to read, leave the area empty. Files before 2.50 can have areas without space data
    * of their own type (e.g. the info header), which versioning handles. */
   const SpaceLink *sl_active = area->spacedata.first();
+  /* BFA - Older Bforartists files store other space type numbers in the area: the Toolbar was 23
+   * up to 5.0 (30 in some 2021 development builds) and the Spreadsheet 24 up to 5.1, while 23 is
+   * now the Spreadsheet and 24 the Project editor. The space data already got the current number
+   * when read (see #read_data_into_datamap), so the area follows its active space instead of being
+   * refused as a mismatch or taken for another editor. Some old files also hold a Toolbar area
+   * (23) that lost its Toolbar space data and has another editor's space active. Bforartists 5.0
+   * still showed a Toolbar there, but with no Toolbar space data the area can only show its active
+   * space. Any other mismatch is still refused below. */
+  if (sl_active && sl_active->spacetype != area->spacetype &&
+      (sl_active->spacetype == SPACE_TOOLBAR ||
+       (sl_active->spacetype == SPACE_SPREADSHEET && area->spacetype == SPACE_PROJECT) ||
+       area->spacetype == SPACE_SPREADSHEET))
+  {
+    area->spacetype = sl_active->spacetype;
+  }
   if (sl_active == nullptr) {
     /* Space types removed from DNA (e.g. timeline and logic editors) are handled below. */
     if (has_spacedata && BKE_spacetype_exists(area->spacetype)) {
@@ -1819,16 +1834,16 @@ static void direct_link_area(BlendDataReader *reader, ScrArea *area)
 
   area->actionzones.clear_no_delete();
 
-  BLO_read_struct(reader, ScrVert, &area->v1);
-  BLO_read_struct(reader, ScrVert, &area->v2);
-  BLO_read_struct(reader, ScrVert, &area->v3);
-  BLO_read_struct(reader, ScrVert, &area->v4);
+  BLO_read_struct_multi_users(reader, ScrVert, &area->v1);
+  BLO_read_struct_multi_users(reader, ScrVert, &area->v2);
+  BLO_read_struct_multi_users(reader, ScrVert, &area->v3);
+  BLO_read_struct_multi_users(reader, ScrVert, &area->v4);
 }
 
 bool BKE_screen_area_map_blend_read_data(BlendDataReader *reader, ScrAreaMap *area_map)
 {
-  BLO_read_struct_list(reader, ScrVert, &area_map->vertbase);
   BLO_read_struct_list(reader, ScrEdge, &area_map->edgebase);
+  BLO_read_struct_list(reader, ScrVert, &area_map->vertbase);
   BLO_read_struct_list(reader, ScrArea, &area_map->areabase);
   for (ScrArea &area : area_map->areabase) {
     direct_link_area(reader, &area);
@@ -1836,8 +1851,8 @@ bool BKE_screen_area_map_blend_read_data(BlendDataReader *reader, ScrAreaMap *ar
 
   /* edges */
   for (ScrEdge &se : area_map->edgebase) {
-    BLO_read_struct(reader, ScrVert, &se.v1);
-    BLO_read_struct(reader, ScrVert, &se.v2);
+    BLO_read_struct_multi_users(reader, ScrVert, &se.v1);
+    BLO_read_struct_multi_users(reader, ScrVert, &se.v2);
 
     if (se.v1 == nullptr || se.v2 == nullptr) {
       BLI_freelinkN(&area_map->edgebase, &se);

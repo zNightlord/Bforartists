@@ -14,6 +14,7 @@
 #include "DNA_camera_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_curves_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_grease_pencil_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
@@ -580,19 +581,13 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 16)) {
     for (Brush &brush : bmain->brushes) {
-      if (ELEM(brush.ob_mode,
-               OB_MODE_SCULPT,
-               OB_MODE_VERTEX_PAINT,
-               OB_MODE_TEXTURE_PAINT,
-               OB_MODE_SCULPT_GREASE_PENCIL,
-               OB_MODE_VERTEX_GREASE_PENCIL))
+      if (brush.ob_mode & (OB_MODE_SCULPT | OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT |
+                           OB_MODE_SCULPT_GREASE_PENCIL | OB_MODE_VERTEX_GREASE_PENCIL))
       {
         brush.unified_paint_flags |= BRUSH_USE_UNIFIED_PAINT_SIZE | BRUSH_USE_UNIFIED_PAINT_COLOR;
       }
-      if (ELEM(brush.ob_mode,
-               OB_MODE_SCULPT_CURVES,
-               OB_MODE_WEIGHT_PAINT,
-               OB_MODE_WEIGHT_GREASE_PENCIL))
+      if (brush.ob_mode &
+          (OB_MODE_SCULPT_CURVES | OB_MODE_WEIGHT_PAINT | OB_MODE_WEIGHT_GREASE_PENCIL))
       {
         brush.unified_paint_flags |= BRUSH_USE_UNIFIED_PAINT_SIZE;
       }
@@ -758,6 +753,57 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
           {
             new_sidebar->alignment = RGN_ALIGN_RIGHT;
             new_sidebar->flag |= RGN_FLAG_HIDDEN;
+          }
+        }
+      }
+    }
+  }
+
+  /* Ensure tools region exists (and has a sensible default width) for
+  * Dope Sheet / Action, Graph and NLA editors. */
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 11)) {
+    for (bScreen &screen : bmain->screens) {
+      for (ScrArea &area : screen.areabase) {
+        for (SpaceLink &sl : area.spacedata) {
+          if (!ELEM(sl.spacetype, SPACE_ACTION, SPACE_GRAPH, SPACE_NLA)) {
+            continue;
+          }
+
+          /* Active space uses the area’s region list; inactive spaces use their own. */
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
+                                                                            &sl.regionbase;
+
+          ARegion *tools_region = nullptr;
+          ARegion *after = nullptr;
+
+          for (ARegion &region : *regionbase) {
+            if (region.regiontype == RGN_TYPE_TOOLS) {
+              tools_region = &region;
+              break;
+            }
+            if (ELEM(region.regiontype, RGN_TYPE_HEADER, RGN_TYPE_FOOTER)) {
+              after = &region;
+            }
+          }
+
+          if (tools_region == nullptr) {
+            /* Same logic as action_ensure_tools_region(). */
+            tools_region = BKE_area_region_new();
+            tools_region->regiontype = RGN_TYPE_TOOLS;
+            tools_region->alignment = RGN_ALIGN_LEFT;
+            tools_region->flag = RGN_FLAG_HIDDEN; /* keep hidden by default */
+
+            if (after) {
+              BLI_insertlinkafter(regionbase, after, tools_region);
+            }
+            else {
+              BLI_addhead(regionbase, tools_region);
+            }
+          }
+
+          /* Force a usable default width when unset. */
+          if (tools_region->sizex == 0) {
+            tools_region->sizex = sl.spacetype == SPACE_GRAPH ? 175 : 95;
           }
         }
       }

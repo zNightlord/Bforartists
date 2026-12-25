@@ -1479,9 +1479,7 @@ def km_outliner(params):
         ("anim.keyframe_delete", {"type": 'I', "value": 'PRESS', "alt": True}, None),
         ("outliner.drivers_add_selected", {"type": 'D', "value": 'PRESS', "ctrl": True}, None),
         ("outliner.drivers_delete_selected", {"type": 'D', "value": 'PRESS', "ctrl": True, "alt": True}, None),
-        ("outliner.collection_new", {"type": 'C', "value": 'PRESS'}, None),
-        ("outliner.collection_new", {"type": 'C', "value": 'PRESS', "shift": True},
-         {"properties": [("nested", True)]}),
+        ("outliner.collection_new", {"type": 'C', "value": 'PRESS'}, {"properties": [("rename", False)]}),
         ("outliner.delete", {"type": 'X', "value": 'PRESS'}, None),
         ("outliner.delete", {"type": 'DEL', "value": 'PRESS'}, None),
         op_menu("OBJECT_MT_move_to_collection", {"type": 'M', "value": 'PRESS'}),
@@ -2861,6 +2859,50 @@ def km_dopesheet(params):
 
     return keymap
 
+def km_dopesheet_tool_select(params, *, fallback):
+    return (
+        _fallback_id("Dopesheet Editor Tool: Tweak", fallback),
+        {"space_type": 'DOPESHEET_EDITOR', "region_type": 'WINDOW'},
+        {"items": []},
+    )
+
+
+def km_dopesheet_tool_select_box(params, *, fallback):
+    return (
+        _fallback_id("Dopesheet Editor Tool: Select Box", fallback),
+        {"space_type": 'DOPESHEET_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            *([] if (fallback and not params.use_fallback_tool) else _template_items_tool_select_actions_simple(
+                "action.select_box",
+                **(params.select_tweak_event if (fallback and params.use_fallback_tool_select_mouse) else
+                   params.tool_tweak_event),
+                properties=[("tweak", True)],
+            )),
+        ]},
+    )
+
+
+def km_dopesheet_tool_move(params):
+    return (
+        "Dopesheet Editor Tool: Move",
+        {"space_type": 'DOPESHEET_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            ("transform.transform", params.tool_maybe_tweak_event,
+             {"properties": [("mode", 'TIME_TRANSLATE'), ("release_confirm", True)]}),
+        ]},
+    )
+
+
+def km_dopesheet_tool_scale(params):
+    return (
+        "Dopesheet Editor Tool: Scale",
+        {"space_type": 'DOPESHEET_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            ("transform.transform", params.tool_maybe_tweak_event,
+             {"properties": [("mode", 'TIME_SCALE'), ("release_confirm", True)]}),
+        ]},
+    )
+
 
 # ------------------------------------------------------------------------------
 # Editor (NLA)
@@ -3004,6 +3046,12 @@ def km_nla_editor(params):
 
     return keymap
 
+def km_nla_editor_tool_select(params, *, fallback):
+    return (
+        _fallback_id("NLA Editor Tool: Tweak", fallback),
+        {"space_type": 'NLA_EDITOR', "region_type": 'WINDOW'},
+        {"items": []},
+    )
 
 # ------------------------------------------------------------------------------
 # Editor (Text)
@@ -7611,6 +7659,57 @@ def km_node_editor_tool_add_reroute(params):
         ]},
     )
 
+def km_graph_editor_tool_select(params, *, fallback):
+    return (
+        _fallback_id("Graph Editor Tool: Tweak", fallback),
+        {"space_type": 'GRAPH_EDITOR', "region_type": 'WINDOW'},
+        {"items": []},  # the Graph Editor keymap already does click select
+    )
+
+
+def km_graph_editor_tool_select_box(params, *, fallback):
+    return (
+        _fallback_id("Graph Editor Tool: Select Box", fallback),
+        {"space_type": 'GRAPH_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            *([] if (fallback and not params.use_fallback_tool) else _template_items_tool_select_actions_simple(
+                "graph.select_box",
+                **(params.select_tweak_event if (fallback and params.use_fallback_tool_select_mouse) else
+                   params.tool_tweak_event),
+                properties=[("tweak", True)],  # ⚠ confirm graph.select_box has a `tweak` property
+            )),
+        ]},
+    )
+
+def km_graph_editor_tool_move(params):
+    return (
+        "Graph Editor Tool: Move",
+        {"space_type": 'GRAPH_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            ("transform.translate", params.tool_tweak_event, {"properties": [("release_confirm", True)]}),
+        ]},
+    )
+
+
+def km_graph_editor_tool_rotate(params):
+    return (
+        "Graph Editor Tool: Rotate",
+        {"space_type": 'GRAPH_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            ("transform.rotate", params.tool_tweak_event, {"properties": [("release_confirm", True)]}),
+        ]},
+    )
+
+
+def km_graph_editor_tool_scale(params):
+    return (
+        "Graph Editor Tool: Scale",
+        {"space_type": 'GRAPH_EDITOR', "region_type": 'WINDOW'},
+        {"items": [
+            ("transform.resize", params.tool_tweak_event, {"properties": [("release_confirm", True)]}),
+        ]},
+    )
+
 
 # ------------------------------------------------------------------------------
 # Tool System (3D View, Generic)
@@ -9210,9 +9309,14 @@ def generate_keymaps(params=None):
         km_file_browser_buttons(params),
         km_dopesheet_generic(params),
         km_dopesheet(params),
+        *(km_dopesheet_tool_select(params, fallback=f) for f in (False, True)),
+        *(km_dopesheet_tool_select_box(params, fallback=f) for f in (False, True)),
+        km_dopesheet_tool_move(params),
+        km_dopesheet_tool_scale(params),
         km_nla_generic(params),
         km_nla_tracks(params),
         km_nla_editor(params),
+        *(km_nla_editor_tool_select(params, fallback=f) for f in (False, True)),
         km_text_generic(params),
         km_text(params),
         km_sequencer_generic(params),
@@ -9350,6 +9454,11 @@ def generate_keymaps(params=None):
         km_node_editor_tool_links_cut(params),
         km_node_editor_tool_links_mute(params),
         km_node_editor_tool_add_reroute(params),
+        *(km_graph_editor_tool_select(params, fallback=fallback) for fallback in (False, True)),
+        *(km_graph_editor_tool_select_box(params, fallback=fallback) for fallback in (False, True)),
+        km_graph_editor_tool_move(params),
+        km_graph_editor_tool_rotate(params),
+        km_graph_editor_tool_scale(params),
         km_3d_view_tool_cursor(params),
         km_3d_view_tool_text_select(params),
         *(km_3d_view_tool_select(params, fallback=fallback) for fallback in (False, True)),
