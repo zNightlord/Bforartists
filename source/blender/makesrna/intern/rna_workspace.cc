@@ -431,6 +431,7 @@ static void rna_def_workspace_tools(BlenderRNA *brna, rna::CollectionPropertyBui
       .required();
   func.add_bool("create").label("Create");
   /* return type */
+  func.add_pointer("result").struct_type("WorkSpaceTool").label("").function_return();
 
   func = srna.add_function("from_space_graph", "rna_WorkSpace_tools_from_space_graph");
   func.description("");
