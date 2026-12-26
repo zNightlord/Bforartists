@@ -459,17 +459,6 @@ static void action_main_region_draw_overlay(const bContext *C, ARegion *region)
   ui::view2d_scrollers_draw(v2d, &scroller_mask);
 }
 
-static void action_tools_region_init(wmWindowManager *wm, ARegion *region)
-{
-  ED_region_panels_init(wm, region);
-  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
-}
-
-static void action_tools_region_draw(const bContext *C, ARegion *region)
-{
-  ED_region_panels(C, region);
-}
-
 /* add handlers, stuff you only do once or on area/region changes */
 static void action_channel_region_init(wmWindowManager *wm, ARegion *region)
 {

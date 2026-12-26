@@ -804,7 +804,6 @@ int WM_toolsystem_mode_from_spacetype(
       break;
     }
     case SPACE_NLA: {
-      SpaceNla *snla = area->spacedata.first_as<SpaceNla>();
       mode = 0;
       break;
     }
