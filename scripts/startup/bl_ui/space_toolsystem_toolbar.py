@@ -3781,6 +3781,16 @@ class _defs_anim_select:
             )
         return fn
 
+class _defs_graph_generic:
+    @ToolDef.from_fn
+    def cursor():
+        return dict(
+            idname="builtin.cursor",
+            label="Cursor",
+            description="Set the 2D cursor location",
+            icon="ops.generic.cursor",
+            keymap="Graph Editor Tool: Cursor",
+        )
 
 class _defs_graph_transform:
     @ToolDef.from_fn
@@ -3895,7 +3905,7 @@ class _defs_action_transform:
             label="Transform",
             description="Supports any combination of grab, rotate, and scale at once",
             icon="ops.transform.transform",
-            widget="ACTION_GGT_gizmo2d",
+            widget="Action_GGT_gizmo2d",
         )
 
 class _defs_nla_select:
@@ -4744,6 +4754,7 @@ class GRAPH_PT_tools_active(ToolSelectPanelHelper, Panel):
     _tools = {
         None: [
             *_tools_select,
+            _defs_graph_generic.cursor,
             None,
             *_tools_transform,
         ],
