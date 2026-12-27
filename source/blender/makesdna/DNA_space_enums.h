@@ -390,8 +390,6 @@ enum eSpaceNla_Flag : short {
   SNLA_NOLOCALMARKERS = (1 << 7),
   /* show markers region */
   SNLA_SHOW_MARKERS = (1 << 8),
-  SNLA_SHOW_TOOLSHELF_TABS = (1 << 9), /* BFA - toolshelf tabs toggle flag */
-  SNLA_GIZMO_HIDE = (1 << 10),
 };
 ENUM_OPERATORS(eSpaceNla_Flag)
 
