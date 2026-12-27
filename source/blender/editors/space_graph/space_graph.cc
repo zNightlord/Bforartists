@@ -389,10 +389,7 @@ static void graph_main_region_draw(const bContext *C, ARegion *region)
   ui::view2d_view_restore(C);
 
   /* gizmos */
-<<<<<<< HEAD
   WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D_UI);
-=======
->>>>>>> 730769cb8e0 (test)
   WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D_TOOLS);
 
   if (sipo->local_view_bit) {
@@ -1273,11 +1270,7 @@ void ED_spacetype_ipo()
   art->listener = graph_region_listener;
   art->message_subscribe = graph_region_message_subscribe;
   art->keymapflag = ED_KEYMAP_VIEW2D | ED_KEYMAP_ANIMATION | ED_KEYMAP_FRAMES | 
-<<<<<<< HEAD
                     ED_KEYMAP_TOOL | ED_KEYMAP_GIZMO; /* BFA */
-=======
-                    ED_KEYMAP_TOOL |ED_KEYMAP_GIZMO; /* BFA */
->>>>>>> 730769cb8e0 (test)
 
   BLI_addhead(&st->regiontypes, art);
 
