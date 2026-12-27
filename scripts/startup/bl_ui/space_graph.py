@@ -313,9 +313,11 @@ class GRAPH_MT_view(Menu):
         layout = self.layout
 
         st = context.space_data
+        layout.prop(st, "show_region_toolbar")  # BFA - Tool Shelf toggle
         layout.prop(st, "show_region_channels")  # BFA - channels
         layout.prop(st, "show_region_ui")
         layout.prop(st, "show_region_hud")
+        layout.prop(st, "show_toolshelf_tabs")  # BFA - Tool Shelf tabs toggle
         if st.mode != 'DRIVERS':
             layout.prop(st, "show_region_footer", text="Playback Controls")
         layout.separator()
@@ -561,10 +563,12 @@ class GRAPH_MT_channel_settings_toggle(Menu):
 
         layout.separator()
 
-        layout.operator("anim.channels_setting_disable", text="Enable Protect", icon="LOCKED").type = "PROTECT"
+        # BFA - The Enable entries call the enable operator, they called disable (#7388). Mute icons as in
+        # the channel context menu: muted icon to mute, sound icon to unmute.
+        layout.operator("anim.channels_setting_enable", text="Enable Protect", icon="LOCKED").type = "PROTECT"
         layout.operator("anim.channels_setting_disable", text="Disable Protect", icon="UNLOCKED").type = "PROTECT"
-        layout.operator("anim.channels_setting_disable", text="Enable Mute", icon="MUTE_IPO_OFF").type = "MUTE"
-        layout.operator("anim.channels_setting_disable", text="Disable Mute", icon="MUTE_IPO_ON").type = "MUTE"
+        layout.operator("anim.channels_setting_enable", text="Enable Mute", icon="MUTE_IPO_ON").type = "MUTE"
+        layout.operator("anim.channels_setting_disable", text="Disable Mute", icon="MUTE_IPO_OFF").type = "MUTE"
 
 
 class GRAPH_MT_channel_extrapolation(Menu):
