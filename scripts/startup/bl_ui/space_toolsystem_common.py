@@ -494,6 +494,11 @@ class ToolSelectPanelHelper:
                 return tool
         elif space_type == 'GRAPH_EDITOR':
             tool = context.workspace.tools.from_space_graph(create=create)
+        elif space_type == 'DOPESHEET_EDITOR':
+            space_data = context.space_data
+            if mode is None:
+                mode = space_data.mode
+            tool = context.workspace.tools.from_space_action(mode, create=create)
             if tool is not None:
                 tool.refresh_from_context()
                 return tool
