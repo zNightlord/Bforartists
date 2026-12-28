@@ -201,17 +201,6 @@ static SpaceLink *graph_duplicate(SpaceLink *sl)
   return reinterpret_cast<SpaceLink *>(dupli_ge);
 }
 
-static void graph_tools_region_init(wmWindowManager *wm, ARegion *region)
-{
-  ED_region_panels_init(wm, region);
-  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
-}
-
-static void graph_tools_region_draw(const bContext *C, ARegion *region)
-{
-  ED_region_panels(C, region);
-}
-
 /* add handlers, stuff you only do once or on area/region changes */
 static void graph_main_region_init(wmWindowManager *wm, ARegion *region)
 {
@@ -1293,20 +1282,6 @@ void ED_spacetype_ipo()
   art->init = graph_header_region_init;
   art->draw = graph_header_region_draw;
   art->poll = action_region_poll_hide_in_driver_mode;
-
-  BLI_addhead(&st->regiontypes, art);
-
-  /* regions: tools */
-  art = MEM_new_zeroed<ARegionType>("spacetype graphedit tools region");
-  art->regionid = RGN_TYPE_TOOLS;
-  art->prefsizex = int(UI_TOOLBAR_WIDTH);
-  art->prefsizey = 50;
-  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES | ED_KEYMAP_HEADER;
-  art->listener = graph_region_listener;
-  art->message_subscribe = ED_region_generic_tools_region_message_subscribe;
-  art->snap_size = ED_region_generic_tools_region_snap_size;
-  art->init = graph_tools_region_init;
-  art->draw = graph_tools_region_draw;
 
   BLI_addhead(&st->regiontypes, art);
 
