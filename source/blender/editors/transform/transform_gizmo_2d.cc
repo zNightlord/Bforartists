@@ -118,7 +118,7 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
     }
     case SPACE_ACTION: {
       const SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
-      return saction->mode != SACTCONT_TIMELINE && (saction->flag & SACTION_GIZMO_HIDE) == 0 && (saction->overlays.flag & ADS_OVERLAY_SHOW_OVERLAYS);
+      return saction->mode != SACTCONT_TIMELINE && (saction->overlays.flag & ADS_GIZMO_HIDE) == 0 && (saction->overlays.flag & ADS_OVERLAY_SHOW_OVERLAYS);
     }
   }
 
@@ -288,7 +288,7 @@ static bool anim_gizmo2d_action_bounds(const bContext *C, rctf *r_bounds)
     return false;
   }
 
-  f/* Only the rows of the curves themselves define the cage. Parent rows (Summary, object,
+  /* Only the rows of the curves themselves define the cage. Parent rows (Summary, object,
    * action, expanded groups) show the same keys again and would stretch it upwards.
    *   rank 0: F-Curve rows and collapsed groups (the lowest visible level)
    *   rank 1: other parent rows (objects, action, expanded groups)
@@ -435,12 +435,12 @@ static GizmoGroup2D *gizmogroup2d_init(const bContext *C, wmGizmoGroup *gzgroup)
   RNA_enum_set(ggd->cage->ptr,
                "transform",
                ggd->time_only ?
-                   (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X) :
+                   (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X) :
                    (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE |
                     ED_GIZMO_CAGE_XFORM_FLAG_ROTATE));
   RNA_enum_set(ggd->cage->ptr,
                "draw_options",
-               ggd->time_only ? 0 :
+               ggd->time_only ? (ED_GIZMO_CAGE_DRAW_FLAG_XFORM_CENTER_HANDLE) :
                                 (ED_GIZMO_CAGE_DRAW_FLAG_XFORM_CENTER_HANDLE |
                                  ED_GIZMO_CAGE_DRAW_FLAG_CORNER_HANDLES));
 
@@ -738,8 +738,8 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
 
     if (i < 2) {
       /* Axis arrows. */
-      if (ggd->time_only) {
-        /* Dope Sheet: never show the X/Y arrows. */
+      if (ggd->time_only && i == MAN2D_AXIS_TRANS_Y) {
+        /* Dope Sheet: no vertical translation. */
         gz->flag |= WM_GIZMO_HIDDEN;
         continue;
       }
@@ -896,7 +896,12 @@ static void gizmo2d_xform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     /* Disable cage gizmo drawing and return. */
     ggd->cage->flag |= WM_GIZMO_HIDDEN;
     for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
-      ggd->translate_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      if (ggd->time_only && i == MAN2D_AXIS_TRANS_Y) {
+        ggd->translate_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      }
+      else {
+        ggd->translate_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      }
     }
     return;
   }
@@ -1120,9 +1125,11 @@ struct GizmoGroup_Resize2D {
   wmGizmo *gizmo_xy[3];
   float origin[2];
   float rotation;
+
+  bool time_only; /* bfa dope sheet gizmo - box tranform */
 };
 
-static GizmoGroup_Resize2D *gizmogroup2d_resize_init(wmGizmoGroup *gzgroup)
+static GizmoGroup_Resize2D *gizmogroup2d_resize_init(const bContext *C, wmGizmoGroup *gzgroup)
 {
   const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
   const wmGizmoType *gzt_button = WM_gizmotype_find("GIZMO_GT_button_2d", true);
@@ -1133,6 +1140,8 @@ static GizmoGroup_Resize2D *gizmogroup2d_resize_init(wmGizmoGroup *gzgroup)
   ggd->gizmo_xy[1] = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
   ggd->gizmo_xy[2] = WM_gizmo_new_ptr(gzt_button, gzgroup, nullptr);
 
+  const ScrArea *area = CTX_wm_area(C);
+  ggd->time_only = (area != nullptr && area->spacetype == SPACE_ACTION);
   return ggd;
 }
 
@@ -1144,12 +1153,22 @@ static void gizmo2d_resize_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   if (has_select == false) {
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
+        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      }
+      else {
+        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      }
     }
   }
   else {
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
+        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      }
+      else {
+        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      }
     }
     copy_v2_v2(ggd->origin, origin);
     ggd->rotation = gizmo2d_calc_rotation(C);
@@ -1160,6 +1179,9 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
 {
   ARegion *region = CTX_wm_region(C);
   GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
+  if (ggd->time_only) {
+    ggd->origin[0] = float(CTX_data_scene(C)->r.cfra); /* Y stays at the selection center. */
+  }
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
 
   gizmo2d_origin_to_region(region, origin);
@@ -1177,11 +1199,11 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
   }
 }
 
-static void gizmo2d_resize_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+static void gizmo2d_resize_setup(const bContext *C, wmGizmoGroup *gzgroup)
 {
 
   wmOperatorType *ot_resize = WM_operatortype_find("TRANSFORM_OT_resize", true);
-  GizmoGroup_Resize2D *ggd = gizmogroup2d_resize_init(gzgroup);
+  GizmoGroup_Resize2D *ggd = gizmogroup2d_resize_init(C, gzgroup);
   gzgroup->customdata = ggd;
 
   for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
@@ -1189,6 +1211,11 @@ static void gizmo2d_resize_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 
     /* Custom handler! */
     WM_gizmo_set_fn_custom_modal(gz, gizmo2d_modal);
+
+    if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
+      gz->flag |= WM_GIZMO_HIDDEN;
+      continue;
+    }
 
     if (i < 2) {
       float color[4], color_hi[4];
@@ -1223,7 +1250,14 @@ static void gizmo2d_resize_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
       WM_gizmo_set_scale(gz, 1.2f);
     }
 
-    /* Assign operator. */
+     /* Assign operator. */
+    if (ggd->time_only) {
+      wmOperatorType *ot_transform = WM_operatortype_find("TRANSFORM_OT_transform", true);
+      PointerRNA *ptr = WM_gizmo_operator_set(gz, 0, ot_transform, nullptr);
+      RNA_enum_set(ptr, "mode", TFM_TIME_SCALE);
+      RNA_boolean_set(ptr, "release_confirm", true);
+      continue;
+    }
     PointerRNA *ptr = WM_gizmo_operator_set(gz, 0, ot_resize, nullptr);
     if (i < 2) {
       bool constraint[3] = {false};
@@ -1237,10 +1271,14 @@ static void gizmo2d_resize_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
 }
 
 static void gizmo2d_resize_invoke_prepare(const bContext *C,
-                                          wmGizmoGroup * /*gzgroup*/,
+                                          wmGizmoGroup *gzgroup,
                                           wmGizmo *gz,
                                           const wmEvent * /*event*/)
 {
+  GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
+  if (ggd->time_only) {
+    return;
+  }
   wmGizmoOpElem *gzop;
   int orient_type = gizmo2d_calc_transform_orientation(C);
 
