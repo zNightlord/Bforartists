@@ -1463,6 +1463,8 @@ class DOPESHEET_PT_dopesheet_overlay(Panel):
         else:
             header_row.label(icon="DISCLOSURE_TRI_RIGHT")
 
+        header_row.prop(overlay_settings, "show_gizmo")
+
 
 classes = (
     ANIM_OT_switch_editors_to_timeline,  # BFA menu
