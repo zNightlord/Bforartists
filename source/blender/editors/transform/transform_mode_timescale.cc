@@ -58,7 +58,8 @@ static void headerTimeScale(TransInfo *t, char str[UI_MAX_DRAW_STR])
 static void applyTimeScaleValue(TransInfo *t, float value)
 {
   Scene *scene = t->scene;
-
+  const float pivot_frame = (t->flag & T_OVERRIDE_CENTER) ? t->center_global[0] :
+                                                            float(scene->r.cfra);
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     TransData *td = tc->data;
     for (int i = 0; i < tc->data_len; i++, td++) {
@@ -66,7 +67,7 @@ static void applyTimeScaleValue(TransInfo *t, float value)
        * whose active action is where this keyframe comes from
        * (this is only valid when not in NLA). */
       AnimData *adt = static_cast<AnimData *>((t->spacetype != SPACE_NLA) ? td->extra : nullptr);
-      float startx = scene->r.cfra;
+      float startx = pivot_frame;
       float fac = value;
 
       /* Take proportional editing into account. */
@@ -128,9 +129,9 @@ static void initTimeScale(TransInfo *t, wmOperator * /*op*/)
    * what is used in time scale. */
   if ((t->flag & T_OVERRIDE_CENTER) == 0) {
     t->center_global[0] = t->scene->r.cfra;
-    projectFloatView(t, t->center_global, center);
-    center[1] = t->mouse.imval[1];
   }
+  projectFloatView(t, t->center_global, center);
+  center[1] = t->mouse.imval[1];
 
   /* Force a reinitialize with the center2d used here. */
   initMouseInput(t, &t->mouse, center, t->mouse.imval, false);
