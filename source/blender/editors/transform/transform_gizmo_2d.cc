@@ -1228,7 +1228,12 @@ static void gizmo2d_resize_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   if (has_select == false) {
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
+        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
+      }
+      else {
+        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
+      }
     }
   }
   else {
@@ -1258,7 +1263,7 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
 
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
       wmGizmo *gz = ggd->gizmo_xy[i];
-      if (i != 2) { /* keep only the center “box” button */
+      if (i < 2) { /* keep only the center “box” button */
         gz->flag |= WM_GIZMO_HIDDEN;
         continue;
       }
