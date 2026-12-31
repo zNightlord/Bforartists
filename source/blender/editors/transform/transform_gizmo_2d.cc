@@ -118,7 +118,7 @@ static bool gizmo2d_generic_poll(const bContext *C, wmGizmoGroupType *gzgt)
     }
     case SPACE_ACTION: {
       const SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
-      return saction->mode != SACTCONT_TIMELINE && (saction->overlays.flag & ADS_GIZMO_HIDE) == 0 && (saction->overlays.flag & ADS_OVERLAY_SHOW_OVERLAYS);
+      return saction->mode != SACTCONT_TIMELINE && (saction->overlays.flag & ADS_SHOW_GIZMO) && (saction->overlays.flag & ADS_OVERLAY_SHOW_OVERLAYS);
     }
   }
 
@@ -184,6 +184,32 @@ static bool anim_gizmo2d_graph_has_selection(bAnimContext *ac, const bool includ
   }
   ANIM_animdata_freelist(&anim_data);
   return found;
+}
+
+static float anim_gizmo2d_docked_box_y(const ARegion *region, const Scene *scene)
+{
+  const float ui_scale = UI_SCALE_FAC;
+  const bool has_markers = scene && !BLI_listbase_is_empty(&scene->markers);
+  const float baseline = has_markers ? UI_MARKER_MARGIN_Y : 14.0f * ui_scale;
+  /* Sit just above the scrub bar, same zone the scene-strip gizmo uses. */
+  const float scrub_height = 28.0f * ui_scale;
+  const float box_height = 16.0f * ui_scale; /* small handle */
+  const float gap = 2.0f * ui_scale;
+  return baseline + scrub_height + gap + box_height * 0.5f;
+}
+
+static void gizmo2d_style_time_box(wmGizmo *gz)
+{
+  float color[4], color_hi[4];
+  ui::theme::get_color_4fv(TH_AXIS_X, color); /* Red, like the X axis. */
+  copy_v4_v4(color_hi, color);
+  color[3] *= 0.8f;
+
+  RNA_property_enum_set(gz->ptr, RNA_struct_find_property(gz->ptr, "icon"), ICON_NONE);
+  RNA_enum_set(gz->ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_BACKDROP);
+  RNA_float_set(gz->ptr, "backdrop_fill_alpha", 0.6f);
+  WM_gizmo_set_color(gz, color);
+  WM_gizmo_set_color_highlight(gz, color_hi);
 }
 
 /* -------------------------------------------------------------------- */
@@ -435,7 +461,7 @@ static GizmoGroup2D *gizmogroup2d_init(const bContext *C, wmGizmoGroup *gzgroup)
   RNA_enum_set(ggd->cage->ptr,
                "transform",
                ggd->time_only ?
-                   (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X) :
+                   (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE) :
                    (ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE |
                     ED_GIZMO_CAGE_XFORM_FLAG_ROTATE));
   RNA_enum_set(ggd->cage->ptr,
@@ -744,23 +770,27 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
         continue;
       }
 
-      float color[4], color_hi[4];
-      gizmo2d_get_axis_color(i, color, color_hi);
+      if (ggd->time_only && ggd->no_cage) { 
+        gizmo2d_style_time_box(gz); 
+      } else {
+        float color[4], color_hi[4];
+        gizmo2d_get_axis_color(i, color, color_hi);
 
-      RNA_float_set(gz->ptr, "length", 0.8f);
-      float axis[3] = {0.0f};
-      axis[i] = 1.0f;
-      WM_gizmo_set_matrix_rotation_from_z_axis(gz, axis);
+        RNA_float_set(gz->ptr, "length", 0.8f);
+        float axis[3] = {0.0f};
+        axis[i] = 1.0f;
+        WM_gizmo_set_matrix_rotation_from_z_axis(gz, axis);
 
-      float offset[3] = {0, 0, 0};
-      offset[2] = 0.18f;
-      WM_gizmo_set_matrix_offset_location(gz, offset);
-      gz->flag |= WM_GIZMO_DRAW_OFFSET_SCALE;
+        float offset[3] = {0, 0, 0};
+        offset[2] = 0.18f;
+        WM_gizmo_set_matrix_offset_location(gz, offset);
+        gz->flag |= WM_GIZMO_DRAW_OFFSET_SCALE;
 
-      WM_gizmo_set_line_width(gz, GIZMO_AXIS_LINE_WIDTH);
-      WM_gizmo_set_color(gz, color);
-      WM_gizmo_set_color_highlight(gz, color_hi);
-      WM_gizmo_set_scale(gz, 1.0f);
+        WM_gizmo_set_line_width(gz, GIZMO_AXIS_LINE_WIDTH);
+        WM_gizmo_set_color(gz, color);
+        WM_gizmo_set_color_highlight(gz, color_hi);
+        WM_gizmo_set_scale(gz, 1.0f);
+      }
     }
     else {
       /* Center button (i == 2). */
@@ -814,9 +844,16 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
         RNA_enum_set(ptr, "mode", mode);
         RNA_boolean_set(ptr, "release_confirm", true);
       };
+
+      wmOperatorType *ot_rows = WM_operatortype_find("ACTION_OT_select_cage", true);
+      const auto assign_rows = [&](const int part, const int edge) {
+        PointerRNA *ptr = WM_gizmo_operator_set(ggd->cage, part, ot_rows, nullptr);
+        RNA_enum_set(ptr, "edge", edge);
+      };
+      assign_rows(ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y, 0);
+      assign_rows(ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y, 1);
+
       assign(ED_GIZMO_CAGE2D_PART_TRANSLATE, TFM_TIME_TRANSLATE);
-      assign(ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y, TFM_TIME_TRANSLATE);
-      assign(ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y, TFM_TIME_TRANSLATE);
       assign(ED_GIZMO_CAGE2D_PART_SCALE_MIN_X, TFM_TIME_SCALE);
       assign(ED_GIZMO_CAGE2D_PART_SCALE_MAX_X, TFM_TIME_SCALE);
       return;
@@ -913,9 +950,6 @@ static void gizmo2d_xform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   }
 }
 
-/* Height of the Dope Sheet cage strip, docked under the time scrub area. */
-#define BFA_ANIM_CAGE_STRIP_PX 28.0f
-
 static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
 {
   ARegion *region = CTX_wm_region(C);
@@ -923,6 +957,32 @@ static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
   GizmoGroup2D *ggd = static_cast<GizmoGroup2D *>(gzgroup->customdata);
 
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
+
+  if (ggd->time_only && ggd->no_cage) {
+    /* Small box on the current-frame line, docked under the scrub area. */
+    const Scene *scene = CTX_data_scene(C);
+    origin[0] = float(scene->r.cfra);
+    origin[1] = 0.0f; /* view Y; we override after region conversion */
+    gizmo2d_origin_to_region(region, origin);
+
+    /* Override Y to the docked strip (region space). */
+    origin[1] = anim_gizmo2d_docked_box_y(region, scene);
+
+    for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
+      wmGizmo *gz = ggd->translate_xy[i];
+      if (i < 2) {
+        gz->flag |= WM_GIZMO_HIDDEN; /* no arrows */
+      }
+      else {
+        /* Center button becomes the small box. */
+        gz->flag &= ~WM_GIZMO_HIDDEN;
+        WM_gizmo_set_matrix_location(gz, origin);
+        WM_gizmo_set_scale(gz, 0.35f); /* compact box */
+      }
+    }
+    return;
+  }
+
   gizmo2d_origin_to_region(region, origin);
 
   for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
@@ -981,16 +1041,31 @@ static void gizmo2d_xform_invoke_prepare(const bContext *C,
   GizmoGroup2D *ggd = static_cast<GizmoGroup2D *>(gzgroup->customdata);
   wmGizmoOpElem *gzop;
   if (ggd->time_only) {
-    const float e[3] = {ggd->max[0], ggd->origin[1], 0.0f};
-    const float w[3] = {ggd->min[0], ggd->origin[1], 0.0f};
+    /* Left / right edges of the cage must scale in time from the opposite edge,
+     * not from the gizmo center, we use enter_override for that. */
+    const float pivot_from_right[3] = {ggd->max[0], ggd->origin[1], 0.0f};
+    const float pivot_from_left[3]  = {ggd->min[0], ggd->origin[1], 0.0f};
+
     const struct {
       int part;
       const float *pivot;
-    } parts[] = {{ED_GIZMO_CAGE2D_PART_SCALE_MIN_X, e}, {ED_GIZMO_CAGE2D_PART_SCALE_MAX_X, w}};
+    } parts[] = {
+        {ED_GIZMO_CAGE2D_PART_SCALE_MIN_X, pivot_from_right},
+        {ED_GIZMO_CAGE2D_PART_SCALE_MAX_X, pivot_from_left},
+    };
+
     for (const auto &p : parts) {
       gzop = WM_gizmo_operator_get(ggd->cage, p.part);
       if (PropertyRNA *prop = RNA_struct_find_property(&gzop->ptr, "center_override")) {
         RNA_property_float_set_array(&gzop->ptr, prop, p.pivot);
+      }
+    }
+    /* Up / Down edges of the cage handle the expand selection of channels by the column. */
+    const float range[2] = {ggd->min[0], ggd->max[0]};
+    for (const int part : {ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y, ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y}) {
+      gzop = WM_gizmo_operator_get(ggd->cage, part);
+      if (PropertyRNA *prop = RNA_struct_find_property(&gzop->ptr, "frame_range")) {
+        RNA_property_float_set_array(&gzop->ptr, prop, range);
       }
     }
     return;
@@ -1153,12 +1228,7 @@ static void gizmo2d_resize_refresh(const bContext *C, wmGizmoGroup *gzgroup)
 
   if (has_select == false) {
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
-        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
-      }
-      else {
-        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
-      }
+      ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
     }
   }
   else {
@@ -1179,8 +1249,24 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
 {
   ARegion *region = CTX_wm_region(C);
   GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
+
   if (ggd->time_only) {
-    ggd->origin[0] = float(CTX_data_scene(C)->r.cfra); /* Y stays at the selection center. */
+    const Scene *scene = CTX_data_scene(C);
+    float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f};
+    gizmo2d_origin_to_region(region, origin);
+    origin[1] = anim_gizmo2d_docked_box_y(region, scene);
+
+    for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
+      wmGizmo *gz = ggd->gizmo_xy[i];
+      if (i != 2) { /* keep only the center “box” button */
+        gz->flag |= WM_GIZMO_HIDDEN;
+        continue;
+      }
+      gz->flag &= ~WM_GIZMO_HIDDEN;
+      WM_gizmo_set_matrix_location(gz, origin);
+      WM_gizmo_set_scale(gz, 0.35f);
+    }
+    return;
   }
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
 
@@ -1251,7 +1337,12 @@ static void gizmo2d_resize_setup(const bContext *C, wmGizmoGroup *gzgroup)
     }
 
      /* Assign operator. */
+    if (ggd->time_only && i < 2) {
+      gz->flag |= WM_GIZMO_HIDDEN;
+      continue;
+    }
     if (ggd->time_only) {
+      gizmo2d_style_time_box(gz);
       wmOperatorType *ot_transform = WM_operatortype_find("TRANSFORM_OT_transform", true);
       PointerRNA *ptr = WM_gizmo_operator_set(gz, 0, ot_transform, nullptr);
       RNA_enum_set(ptr, "mode", TFM_TIME_SCALE);

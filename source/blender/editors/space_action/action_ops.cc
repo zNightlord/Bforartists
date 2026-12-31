@@ -39,6 +39,7 @@ void action_operatortypes()
   WM_operatortype_append(ACTION_OT_select_less);
   WM_operatortype_append(ACTION_OT_select_leftright);
   WM_operatortype_append(ACTION_OT_select_by_type);
+  WM_operatortype_append(ACTION_OT_select_cage); // bfa dope sheet 
 
   /* editing */
   WM_operatortype_append(ACTION_OT_snap);
@@ -75,6 +76,7 @@ void action_operatortypes()
   WM_operatortype_append(ACTION_OT_scene_strip_timing);
   WM_operatortype_append(ACTION_OT_scene_strip_scrub);
   WM_operatortype_append(ACTION_OT_scene_strip_sync_from_range);
+
 }
 
 void ED_operatormacros_action()

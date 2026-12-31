@@ -970,6 +970,10 @@ void do_versions_after_setup(Main *new_bmain,
             new_tools->flag = RGN_FLAG_HIDDEN;
             BLI_insertlinkbefore(regionbase, channels, new_tools);
           }
+          if (space.spacetype == SPACE_ACTION) {
+            SpaceAction *sact = reinterpret_cast<SpaceAction *>(&space);
+            sact->overlays.flag |= ADS_SHOW_GIZMO;
+          }
         }
       }
     }

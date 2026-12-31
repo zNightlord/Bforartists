@@ -7780,7 +7780,7 @@ static void rna_def_space_dopesheet_overlays(BlenderRNA *brna)
       .update(NC_SPACE | ND_SPACE_DOPESHEET);
 
   srna.add_bool("show_gizmo")
-      .sdna("overlays.flag", ADS_GIZMO_HIDE)
+      .sdna("overlays.flag", ADS_SHOW_GIZMO)
       .label("Show Gizmo")
       .description("Show gizmos of all types")
       .update(NC_SPACE | ND_SPACE_DOPESHEET);

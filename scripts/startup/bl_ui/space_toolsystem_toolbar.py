@@ -3981,7 +3981,7 @@ class _defs_action_transform:
             icon="ops.transform.translate",
             widget="ACTION_GGT_gizmo2d_translate",
             operator="transform.translate",
-            keymap="Dope Sheet Tool: Move",
+            keymap="Dopesheet Tool: Move",
         )
 
     @ToolDef.from_fn
@@ -3992,7 +3992,7 @@ class _defs_action_transform:
             icon="ops.transform.resize",
             widget="ACTION_GGT_gizmo2d_resize",
             operator="transform.resize",
-            keymap="Dope Sheet Tool: Scale",
+            keymap="Dopesheet Tool: Scale",
         )
 
     @ToolDef.from_fn

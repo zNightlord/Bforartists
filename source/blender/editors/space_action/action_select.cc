@@ -2504,4 +2504,201 @@ void ACTION_OT_select_by_type(wmOperatorType *ot)
 
 /** \} */
 
+/* -------------------------------------------------------------------- */
+/** \name Select Cage Rows (BFA)
+ *
+ * Dragging the top / bottom edge of the Dope Sheet transform cage grows or shrinks the channel
+ * rows whose keys (inside the cage's frame range) are selected.
+ * \{ */
+
+enum eCageEdge {
+  CAGE_EDGE_TOP = 0,
+  CAGE_EDGE_BOTTOM = 1,
+};
+
+struct CageKey {
+  BezTriple *bezt;
+  eBezTriple_Flag f1, f2, f3; /* Original selection flags. */
+  int row;
+};
+
+struct CageRowsData {
+  Vector<CageKey> keys;
+  int span_lo, span_hi; /* Rows that had selected keys when the drag started. */
+  int fixed_row;        /* The cage edge that does not move. */
+  int row_count;
+  float first_top; /* View-space Y of the first row's top. */
+  float step;      /* Row pitch. */
+};
+
+static void cage_rows_apply(CageRowsData &d, const int mouse_row)
+{
+  const int lo = min_ii(d.fixed_row, mouse_row);
+  const int hi = max_ii(d.fixed_row, mouse_row);
+  for (CageKey &k : d.keys) {
+    k.bezt->f1 = k.f1;
+    k.bezt->f2 = k.f2;
+    k.bezt->f3 = k.f3;
+    if (k.row >= lo && k.row <= hi) {
+      BEZT_SEL_ALL(k.bezt);
+    }
+    else if (k.row >= d.span_lo && k.row <= d.span_hi) {
+      BEZT_DESEL_ALL(k.bezt);
+    }
+  }
+}
+
+static void cage_rows_restore(CageRowsData &d)
+{
+  for (CageKey &k : d.keys) {
+    k.bezt->f1 = k.f1;
+    k.bezt->f2 = k.f2;
+    k.bezt->f3 = k.f3;
+  }
+}
+
+static wmOperatorStatus action_select_cage_rows_invoke(bContext *C,
+                                                       wmOperator *op,
+                                                       const wmEvent * /*event*/)
+{
+  ARegion *region = CTX_wm_region(C);
+  bAnimContext ac;
+  if (region == nullptr || !ANIM_animdata_get_context(C, &ac)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  float frame_range[2];
+  RNA_float_get_array(op->ptr, "frame_range", frame_range);
+  const float eps = 0.001f;
+
+  CageRowsData *d = MEM_new<CageRowsData>(__func__);
+  d->first_top = ANIM_UI_get_first_channel_top(&region->v2d);
+  d->step = ANIM_UI_get_channel_step();
+
+  int lo = INT_MAX;
+  int hi = -1;
+  int row = 0;
+  {
+    ListBaseT<bAnimListElem> rows = {nullptr, nullptr};
+    const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                      ANIMFILTER_LIST_CHANNELS);
+    ANIM_animdata_filter(&ac, &rows, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    for (bAnimListElem &ale : rows) {
+      if (ale.type == ANIMTYPE_FCURVE) {
+        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        for (int i = 0; fcu && fcu->bezt && i < fcu->totvert; i++) {
+          BezTriple *bezt = &fcu->bezt[i];
+          float frame = bezt->vec[1][0];
+          if (ale.adt) {
+            frame = BKE_nla_tweakedit_remap(ale.adt, frame, NLATIME_CONVERT_MAP);
+          }
+          if (frame < frame_range[0] - eps || frame > frame_range[1] + eps) {
+            continue;
+          }
+          d->keys.append({bezt, bezt->f1, bezt->f2, bezt->f3, row});
+          if (BEZT_ISSEL_ANY(bezt)) {
+            lo = min_ii(lo, row);
+            hi = max_ii(hi, row);
+          }
+        }
+      }
+      row++;
+    }
+    ANIM_animdata_freelist(&rows);
+  }
+
+  if (hi < 0) {
+    MEM_delete(d);
+    return OPERATOR_CANCELLED;
+  }
+  d->row_count = row;
+  d->span_lo = lo;
+  d->span_hi = hi;
+  /* Rows grow downwards: dragging the top edge keeps the bottom row fixed, and vice versa. */
+  d->fixed_row = (RNA_enum_get(op->ptr, "edge") == CAGE_EDGE_TOP) ? hi : lo;
+
+  op->customdata = d;
+  WM_event_add_modal_handler(C, op);
+  return OPERATOR_RUNNING_MODAL;
+}
+
+static wmOperatorStatus action_select_cage_rows_modal(bContext *C,
+                                                      wmOperator *op,
+                                                      const wmEvent *event)
+{
+  CageRowsData *d = static_cast<CageRowsData *>(op->customdata);
+  ARegion *region = CTX_wm_region(C);
+
+  switch (event->type) {
+    case MOUSEMOVE: {
+      float x, y;
+      ui::view2d_region_to_view(&region->v2d, float(event->mval[0]), float(event->mval[1]), &x, &y);
+      const int row = clamp_i(int(floorf((d->first_top - y) / d->step)), 0, d->row_count - 1);
+      cage_rows_apply(*d, row);
+      ED_region_tag_redraw(region); /* A full notifier on every move would also refresh the gizmos. */
+      return OPERATOR_RUNNING_MODAL;
+    }
+    case LEFTMOUSE:
+      if (event->val == KM_RELEASE) {
+        MEM_delete(d);
+        op->customdata = nullptr;
+        WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+        return OPERATOR_FINISHED;
+      }
+      break;
+    case EVT_ESCKEY:
+    case RIGHTMOUSE:
+      cage_rows_restore(*d);
+      MEM_delete(d);
+      op->customdata = nullptr;
+      ED_region_tag_redraw(region);
+      return OPERATOR_CANCELLED;
+    default:
+      break;
+  }
+  return OPERATOR_RUNNING_MODAL;
+}
+
+static void action_select_cage_rows_cancel(bContext * /*C*/, wmOperator *op)
+{
+  if (CageRowsData *d = static_cast<CageRowsData *>(op->customdata)) {
+    cage_rows_restore(*d);
+    MEM_delete(d);
+    op->customdata = nullptr;
+  }
+}
+
+static const EnumPropertyItem edge_items[] = {
+    {CAGE_EDGE_TOP, "TOP", 0, "Top", ""},
+    {CAGE_EDGE_BOTTOM, "BOTTOM", 0, "Bottom", ""},
+};
+
+void ACTION_OT_select_cage(wmOperatorType *ot)
+{
+  ot->name = "Select Cage Rows";
+  ot->idname = "ACTION_OT_select_cage";
+  ot->description = "Grow or shrink the key selection by channel rows from a transform cage edge";
+
+  ot->invoke = action_select_cage_rows_invoke;
+  ot->modal = action_select_cage_rows_modal;
+  ot->cancel = action_select_cage_rows_cancel;
+  ot->poll = ED_operator_action_active;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_INTERNAL;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("edge")
+      .label("Edge")
+      .description("Cage edge being dragged")
+      .items(edge_items)
+      .default_value(CAGE_EDGE_TOP);
+
+  srna.add_float_array("frame_range", 2, PROP_XYZ)
+      .label("Frame Range")
+      .description("Keys inside this range are affected");
+}
+
+/** \} */
+
 }  // namespace blender

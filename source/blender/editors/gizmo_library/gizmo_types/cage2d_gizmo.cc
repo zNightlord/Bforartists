@@ -80,23 +80,6 @@ static void gizmo_calc_rect_view_margin(const wmGizmo *gz, float margin[2])
   margin[1] = (handle_size * scale_xy[1]);
 }
 
-static bool cage2d_scale_part_enabled(const int transform_flag, const int part)
-{
-  if (transform_flag & (ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_UNIFORM)) {
-    return true;
-  }
-  switch (part) {
-    case ED_GIZMO_CAGE2D_PART_SCALE_MIN_X:
-    case ED_GIZMO_CAGE2D_PART_SCALE_MAX_X:
-      return (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X) != 0;
-    case ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y:
-    case ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y:
-      return (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE_Y) != 0;
-    default:
-      return false;
-  }
-}
-
 /* -------------------------------------------------------------------- */
 /** \name Box Draw Style
  *
@@ -758,8 +741,7 @@ static void gizmo_cage2d_draw_intern(wmGizmo *gz,
       cage2d_draw_circle_wire(gz->color, size_real, margin, 0, draw_options, gz->line_width);
     }
     else {
-      if (transform_flag & (ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X |
-                            ED_GIZMO_CAGE_XFORM_FLAG_SCALE_Y))
+      if (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE)
       {
         int scale_parts[] = {
             ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MIN_Y,
@@ -773,9 +755,6 @@ static void gizmo_cage2d_draw_intern(wmGizmo *gz,
             ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y,
         };
         for (int i = 0; i < ARRAY_SIZE(scale_parts); i++) {
-          if (!cage2d_scale_part_enabled(transform_flag, scale_parts[i])) {
-            continue;
-          }
           GPU_select_load_id(select_id | scale_parts[i]);
           cage2d_draw_box_interaction(
               gz->color, scale_parts[i], size, margin, gz->line_width, true, draw_options);
@@ -854,23 +833,10 @@ static void gizmo_cage2d_draw_intern(wmGizmo *gz,
         cage2d_draw_rect_wire(&r, margin, black, transform_flag, draw_options, outline_line_width);
         cage2d_draw_rect_wire(&r, margin, color, transform_flag, draw_options, gz->line_width);
 
-       /* Edge handles. With X-only scaling the left and right handles are always shown,
-         * everything else (including the top and bottom edges) only on hover. */
-        const bool always_x = (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X) &&
-                              (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE) == 0;
-        const auto draw_edges = [&](const int part) {
-          cage2d_draw_rect_edge_handles(&r, part, size_real, margin, color, true);
-          cage2d_draw_rect_edge_handles(&r, part, size_real, margin, black, false);
-        };
-        if (always_x) {
-          draw_edges(ED_GIZMO_CAGE2D_PART_SCALE_MIN_X);
-        }
-        if (!(always_x && ELEM(gz->highlight_part,
-                               ED_GIZMO_CAGE2D_PART_SCALE_MIN_X,
-                               ED_GIZMO_CAGE2D_PART_SCALE_MAX_X)))
-        {
-          draw_edges(gz->highlight_part);
-        }
+        /* Edge handles. */
+        cage2d_draw_rect_edge_handles(&r, gz->highlight_part, size_real, margin, color, true);
+        cage2d_draw_rect_edge_handles(&r, gz->highlight_part, size_real, margin, black, false);
+
         /* Only draw corner handles when hovering over the corners. */
         if (is_corner_highlighted(gz->highlight_part)) {
           cage2d_draw_rect_corner_handles(&r, margin, color, true);
@@ -981,10 +947,6 @@ static int gizmo_cage2d_test_select(bContext *C, wmGizmo *gz, const int mval[2])
   const int transform_flag = gizmo_cage2d_transform_flag_get(gz);
   const int draw_options = RNA_enum_get(gz->ptr, "draw_options");
   /* Only the axes that can be scaled get edge handles, corners need both. */
-  const bool scale_x = cage2d_scale_part_enabled(transform_flag, ED_GIZMO_CAGE2D_PART_SCALE_MIN_X);
-  const bool scale_y = cage2d_scale_part_enabled(transform_flag, ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y);
-  const bool scale_corners = cage2d_scale_part_enabled(transform_flag,
-                                                       ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MIN_Y);
 
   if (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE) {
     rctf r;
@@ -1010,67 +972,65 @@ static int gizmo_cage2d_test_select(bContext *C, wmGizmo *gz, const int mval[2])
     }
   }
 
-  if (scale_x || scale_y) {
-    /* if gizmo does not have a scale intersection, don't do it */
-    if (transform_flag & (ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_UNIFORM))
-    {
-      rctf r_xmin{};
-      r_xmin.xmin = -size[0];
-      r_xmin.ymin = -size[1];
-      r_xmin.xmax = -size[0] + margin[0];
-      r_xmin.ymax = size[1];
+  /* if gizmo does not have a scale intersection, don't do it */
+  if (transform_flag & (ED_GIZMO_CAGE_XFORM_FLAG_SCALE | ED_GIZMO_CAGE_XFORM_FLAG_SCALE_UNIFORM))
+  {
+    rctf r_xmin{};
+    r_xmin.xmin = -size[0];
+    r_xmin.ymin = -size[1];
+    r_xmin.xmax = -size[0] + margin[0];
+    r_xmin.ymax = size[1];
 
-      rctf r_xmax{};
-      r_xmax.xmin = size[0] - margin[0];
-      r_xmax.ymin = -size[1];
-      r_xmax.xmax = size[0];
-      r_xmax.ymax = size[1];
+    rctf r_xmax{};
+    r_xmax.xmin = size[0] - margin[0];
+    r_xmax.ymin = -size[1];
+    r_xmax.xmax = size[0];
+    r_xmax.ymax = size[1];
 
-      rctf r_ymin{};
-      r_ymin.xmin = -size[0];
-      r_ymin.ymin = -size[1];
-      r_ymin.xmax = size[0];
-      r_ymin.ymax = -size[1] + margin[1];
+    rctf r_ymin{};
+    r_ymin.xmin = -size[0];
+    r_ymin.ymin = -size[1];
+    r_ymin.xmax = size[0];
+    r_ymin.ymax = -size[1] + margin[1];
 
-      rctf r_ymax{};
-      r_ymax.xmin = -size[0];
-      r_ymax.ymin = size[1] - margin[1];
-      r_ymax.xmax = size[0];
-      r_ymax.ymax = size[1];
+    rctf r_ymax{};
+    r_ymax.xmin = -size[0];
+    r_ymax.ymin = size[1] - margin[1];
+    r_ymax.xmax = size[0];
+    r_ymax.ymax = size[1];
 
-      const bool draw_corners = scale_corners &&
-                                (draw_options & ED_GIZMO_CAGE_DRAW_FLAG_CORNER_HANDLES);
+    const bool draw_corners = draw_options & ED_GIZMO_CAGE_DRAW_FLAG_CORNER_HANDLES;
 
-      if (scale_x && BLI_rctf_isect_pt_v(&r_xmin, point_local)) {
-        if (draw_corners) {
-          if (BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
-            return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MIN_Y;
-          }
-          if (BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
-            return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MAX_Y;
-          }
+    if (BLI_rctf_isect_pt_v(&r_xmin, point_local)) {
+      if (draw_corners) {
+        if (BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
+          return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MIN_Y;
         }
-        return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X;
-      }
-      if (scale_x && BLI_rctf_isect_pt_v(&r_xmax, point_local)) {
-        if (draw_corners) {
-          if (BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
-            return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X_MIN_Y;
-          }
-          if (BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
-            return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X_MAX_Y;
-          }
+        if (BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
+          return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X_MAX_Y;
         }
-        return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X;
       }
-      if (scale_y && BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
-        return ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y;
+      return ED_GIZMO_CAGE2D_PART_SCALE_MIN_X;
+    }
+    if (BLI_rctf_isect_pt_v(&r_xmax, point_local)) {
+      if (draw_corners) {
+        if (BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
+          return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X_MIN_Y;
+        }
+        if (BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
+          return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X_MAX_Y;
+        }
       }
-      if (scale_y && BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
-        return ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y;
-      }
+      return ED_GIZMO_CAGE2D_PART_SCALE_MAX_X;
+    }
+    if (BLI_rctf_isect_pt_v(&r_ymin, point_local)) {
+      return ED_GIZMO_CAGE2D_PART_SCALE_MIN_Y;
+    }
+    if (BLI_rctf_isect_pt_v(&r_ymax, point_local)) {
+      return ED_GIZMO_CAGE2D_PART_SCALE_MAX_Y;
     }
   }
+  
 
   if (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_ROTATE) {
     /* Rotate:
@@ -1487,8 +1447,6 @@ static void GIZMO_GT_cage_2d(wmGizmoType *gzt)
       {ED_GIZMO_CAGE_XFORM_FLAG_ROTATE, "ROTATE", 0, "Rotate", ""},
       {ED_GIZMO_CAGE_XFORM_FLAG_SCALE, "SCALE", 0, "Scale", ""},
       {ED_GIZMO_CAGE_XFORM_FLAG_SCALE_UNIFORM, "SCALE_UNIFORM", 0, "Scale Uniform", ""},
-      {ED_GIZMO_CAGE_XFORM_FLAG_SCALE_X, "SCALE_X", 0, "Scale X", "Edge handles on the left and right"},
-      {ED_GIZMO_CAGE_XFORM_FLAG_SCALE_Y, "SCALE_Y", 0, "Scale Y", "Edge handles on the top and bottom"},
   };
   static const EnumPropertyItem rna_enum_draw_options[] = {
       {ED_GIZMO_CAGE_DRAW_FLAG_XFORM_CENTER_HANDLE, "XFORM_CENTER_HANDLE", 0, "Center Handle", ""},

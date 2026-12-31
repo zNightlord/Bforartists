@@ -67,6 +67,7 @@ void ACTION_OT_select_less(wmOperatorType *ot);
 void ACTION_OT_select_leftright(wmOperatorType *ot);
 void ACTION_OT_clickselect(wmOperatorType *ot);
 void ACTION_OT_select_by_type(wmOperatorType *ot);
+void ACTION_OT_select_cage(wmOperatorType *ot);
 
 /* defines for left-right select tool */
 enum eActKeys_LeftRightSelect_Mode {
