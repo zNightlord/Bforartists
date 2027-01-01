@@ -764,33 +764,29 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
 
     if (i < 2) {
       /* Axis arrows. */
-      if (ggd->time_only && i == MAN2D_AXIS_TRANS_Y) {
+      if (ggd->time_only) {
         /* Dope Sheet: no vertical translation. */
         gz->flag |= WM_GIZMO_HIDDEN;
         continue;
       }
 
-      if (ggd->time_only && ggd->no_cage) { 
-        gizmo2d_style_time_box(gz); 
-      } else {
-        float color[4], color_hi[4];
-        gizmo2d_get_axis_color(i, color, color_hi);
+      float color[4], color_hi[4];
+      gizmo2d_get_axis_color(i, color, color_hi);
 
-        RNA_float_set(gz->ptr, "length", 0.8f);
-        float axis[3] = {0.0f};
-        axis[i] = 1.0f;
-        WM_gizmo_set_matrix_rotation_from_z_axis(gz, axis);
+      RNA_float_set(gz->ptr, "length", 0.8f);
+      float axis[3] = {0.0f};
+      axis[i] = 1.0f;
+      WM_gizmo_set_matrix_rotation_from_z_axis(gz, axis);
 
-        float offset[3] = {0, 0, 0};
-        offset[2] = 0.18f;
-        WM_gizmo_set_matrix_offset_location(gz, offset);
-        gz->flag |= WM_GIZMO_DRAW_OFFSET_SCALE;
+      float offset[3] = {0, 0, 0};
+      offset[2] = 0.18f;
+      WM_gizmo_set_matrix_offset_location(gz, offset);
+      gz->flag |= WM_GIZMO_DRAW_OFFSET_SCALE;
 
-        WM_gizmo_set_line_width(gz, GIZMO_AXIS_LINE_WIDTH);
-        WM_gizmo_set_color(gz, color);
-        WM_gizmo_set_color_highlight(gz, color_hi);
-        WM_gizmo_set_scale(gz, 1.0f);
-      }
+      WM_gizmo_set_line_width(gz, GIZMO_AXIS_LINE_WIDTH);
+      WM_gizmo_set_color(gz, color);
+      WM_gizmo_set_color_highlight(gz, color_hi);
+      WM_gizmo_set_scale(gz, 1.0f);
     }
     else {
       /* Center button (i == 2). */
@@ -966,7 +962,7 @@ static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
     gizmo2d_origin_to_region(region, origin);
 
     /* Override Y to the docked strip (region space). */
-    origin[1] = anim_gizmo2d_docked_box_y(region, scene);
+    // origin[1] = anim_gizmo2d_docked_box_y(region, scene);
 
     for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
       wmGizmo *gz = ggd->translate_xy[i];
@@ -1259,7 +1255,7 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
     const Scene *scene = CTX_data_scene(C);
     float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f};
     gizmo2d_origin_to_region(region, origin);
-    origin[1] = anim_gizmo2d_docked_box_y(region, scene);
+    // origin[1] = anim_gizmo2d_docked_box_y(region, scene);
 
     for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
       wmGizmo *gz = ggd->gizmo_xy[i];
@@ -1302,11 +1298,6 @@ static void gizmo2d_resize_setup(const bContext *C, wmGizmoGroup *gzgroup)
 
     /* Custom handler! */
     WM_gizmo_set_fn_custom_modal(gz, gizmo2d_modal);
-
-    if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
-      gz->flag |= WM_GIZMO_HIDDEN;
-      continue;
-    }
 
     if (i < 2) {
       float color[4], color_hi[4];
