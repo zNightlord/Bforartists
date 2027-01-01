@@ -186,30 +186,22 @@ static bool anim_gizmo2d_graph_has_selection(bAnimContext *ac, const bool includ
   return found;
 }
 
-static float anim_gizmo2d_docked_box_y(const ARegion *region, const Scene *scene)
+/** Region-space Y of the small box: right under the scrub area where the playhead label is. */
+static float anim_gizmo2d_docked_box_y(const ARegion *region)
 {
-  const float ui_scale = UI_SCALE_FAC;
-  const bool has_markers = scene && !BLI_listbase_is_empty(&scene->markers);
-  const float baseline = has_markers ? UI_MARKER_MARGIN_Y : 14.0f * ui_scale;
-  /* Sit just above the scrub bar, same zone the scene-strip gizmo uses. */
-  const float scrub_height = 28.0f * ui_scale;
-  const float box_height = 16.0f * ui_scale; /* small handle */
-  const float gap = 2.0f * ui_scale;
-  return baseline + scrub_height + gap + box_height * 0.5f;
+  const float half = 9.0f * UI_SCALE_FAC;
+  const float gap = 4.0f * UI_SCALE_FAC;
+  return float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - gap - half;
 }
 
-static void gizmo2d_style_time_box(wmGizmo *gz)
+/* After gizmo2d_origin_to_region(): */
+static void anim_gizmo2d_place_time_box(wmGizmo *gz, ARegion *region, const Scene *scene)
 {
-  float color[4], color_hi[4];
-  ui::theme::get_color_4fv(TH_AXIS_X, color); /* Red, like the X axis. */
-  copy_v4_v4(color_hi, color);
-  color[3] *= 0.8f;
-
-  RNA_property_enum_set(gz->ptr, RNA_struct_find_property(gz->ptr, "icon"), ICON_NONE);
-  RNA_enum_set(gz->ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_BACKDROP);
-  RNA_float_set(gz->ptr, "backdrop_fill_alpha", 0.6f);
-  WM_gizmo_set_color(gz, color);
-  WM_gizmo_set_color_highlight(gz, color_hi);
+  float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f}; /* Whole frame, so it never floats. */
+  gizmo2d_origin_to_region(region, origin);
+  origin[1] = anim_gizmo2d_docked_box_y(region);
+  WM_gizmo_set_matrix_location(gz, origin);
+  WM_gizmo_set_scale(gz, 0.3f);
 }
 
 /* -------------------------------------------------------------------- */
@@ -790,6 +782,9 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
     }
     else {
       /* Center button (i == 2). */
+      if (ggd->time_only) {
+         gizmo2d_style_time_box(gz); /* Red, filled. */
+      } else {
       float color[4], color_hi[4];
       ui::theme::get_color_4fv(TH_GIZMO_VIEW_ALIGN, color);
       copy_v4_v4(color_hi, color);
@@ -804,6 +799,7 @@ static void gizmo2d_xform_setup(const bContext *C, wmGizmoGroup *gzgroup)
       WM_gizmo_set_color(gz, color);
       WM_gizmo_set_color_highlight(gz, color_hi);
       WM_gizmo_set_scale(gz, 0.2f);
+      }
     }
 
     /* Operator assignment. */
@@ -929,7 +925,7 @@ static void gizmo2d_xform_refresh(const bContext *C, wmGizmoGroup *gzgroup)
     /* Disable cage gizmo drawing and return. */
     ggd->cage->flag |= WM_GIZMO_HIDDEN;
     for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
-      if (ggd->time_only && i == MAN2D_AXIS_TRANS_Y) {
+      if (ggd->time_only && i < 2) {
         ggd->translate_xy[i]->flag |= WM_GIZMO_HIDDEN;
       }
       else {
@@ -955,27 +951,7 @@ static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
 
   if (ggd->time_only && ggd->no_cage) {
-    /* Small box on the current-frame line, docked under the scrub area. */
-    const Scene *scene = CTX_data_scene(C);
-    origin[0] = float(scene->r.cfra);
-    origin[1] = 0.0f; /* view Y; we override after region conversion */
-    gizmo2d_origin_to_region(region, origin);
-
-    /* Override Y to the docked strip (region space). */
-    // origin[1] = anim_gizmo2d_docked_box_y(region, scene);
-
-    for (int i = 0; i < ARRAY_SIZE(ggd->translate_xy); i++) {
-      wmGizmo *gz = ggd->translate_xy[i];
-      if (i < 2) {
-        gz->flag |= WM_GIZMO_HIDDEN; /* no arrows */
-      }
-      else {
-        /* Center button becomes the small box. */
-        gz->flag &= ~WM_GIZMO_HIDDEN;
-        WM_gizmo_set_matrix_location(gz, origin);
-        WM_gizmo_set_scale(gz, 0.35f); /* compact box */
-      }
-    }
+    anim_gizmo2d_place_time_box(ggd->translate_xy[2], region, CTX_data_scene(C));
     return;
   }
 
@@ -1222,25 +1198,12 @@ static void gizmo2d_resize_refresh(const bContext *C, wmGizmoGroup *gzgroup)
   float origin[2];
   const bool has_select = gizmo2d_calc_transform_pivot(C, true, origin);
 
-  if (has_select == false) {
-    for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
-        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
-      }
-      else {
-        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
-      }
-    }
+  for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
+    /* The Dope Sheet keeps only the center button, everything else needs a selection. */
+    const bool hide = !has_select || (ggd->time_only && i < 2);
+    WM_gizmo_set_flag(ggd->gizmo_xy[i], WM_GIZMO_HIDDEN, hide);
   }
-  else {
-    for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      if (ggd->time_only && i != MAN2D_AXIS_TRANS_X) {
-        ggd->gizmo_xy[i]->flag |= WM_GIZMO_HIDDEN;
-      }
-      else {
-        ggd->gizmo_xy[i]->flag &= ~WM_GIZMO_HIDDEN;
-      }
-    }
+  if (has_select) {
     copy_v2_v2(ggd->origin, origin);
     ggd->rotation = gizmo2d_calc_rotation(C);
   }
@@ -1251,22 +1214,8 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
   ARegion *region = CTX_wm_region(C);
   GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
 
-  if (ggd->time_only) {
-    const Scene *scene = CTX_data_scene(C);
-    float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f};
-    gizmo2d_origin_to_region(region, origin);
-    // origin[1] = anim_gizmo2d_docked_box_y(region, scene);
-
-    for (int i = 0; i < ARRAY_SIZE(ggd->gizmo_xy); i++) {
-      wmGizmo *gz = ggd->gizmo_xy[i];
-      if (i < 2) { /* keep only the center “box” button */
-        gz->flag |= WM_GIZMO_HIDDEN;
-        continue;
-      }
-      gz->flag &= ~WM_GIZMO_HIDDEN;
-      WM_gizmo_set_matrix_location(gz, origin);
-      WM_gizmo_set_scale(gz, 0.35f);
-    }
+   if (ggd->time_only) {
+    anim_gizmo2d_place_time_box(ggd->gizmo_xy[2], region, CTX_data_scene(C));
     return;
   }
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
