@@ -189,22 +189,6 @@ static bool anim_gizmo2d_graph_has_selection(bAnimContext *ac, const bool includ
   return found;
 }
 
-static void anim_gizmo2d_place_time_box(wmGizmo *gz,
-                                        ARegion *region,
-                                        const Scene *scene,
-                                        const float view_y)
-{
-  float origin[3] = {float(scene->r.cfra), view_y, 0.0f}; /* X stays on the playhead. */
-  gizmo2d_origin_to_region(region, origin);
-
-  /* Keep the box visible when its row is scrolled out of view. */
-  const float margin = 12.0f * UI_SCALE_FAC;
-  origin[1] = clamp_f(origin[1], margin, float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - margin);
-
-  WM_gizmo_set_matrix_location(gz, origin);
-  WM_gizmo_set_scale(gz, 0.3f);
-}
-
 static void gizmo2d_style_time_box(wmGizmo *gz)
 {
   float color[4], color_hi[4];
@@ -797,13 +781,12 @@ BLI_INLINE void gizmo2d_origin_to_region(ARegion *region, float *r_origin)
   ui::view2d_view_to_region_fl(&region->v2d, r_origin[0], r_origin[1], &r_origin[0], &r_origin[1]);
 }
 
-/* After gizmo2d_origin_to_region(): */
 static void anim_gizmo2d_place_time_box(wmGizmo *gz,
                                         ARegion *region,
                                         const Scene *scene,
                                         const float view_y)
 {
-   float origin[3] = {float(scene->r.cfra), view_y, 0.0f}; /* X stays on the playhead. */
+  float origin[3] = {float(scene->r.cfra), view_y, 0.0f}; /* X stays on the playhead. */
   gizmo2d_origin_to_region(region, origin);
 
   /* Keep the box visible when its row is scrolled out of view. */
