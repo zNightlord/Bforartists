@@ -10,10 +10,13 @@
  * Used for UV/Image Editor
  */
 
+#include <algorithm>
 #include "MEM_guardedalloc.h"
 
 #include "BLI_bounds.hh"
 #include "BLI_listbase.hh"
+#include "BLI_map.hh"
+#include "BLI_vector.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector_c.hh"
@@ -186,12 +189,20 @@ static bool anim_gizmo2d_graph_has_selection(bAnimContext *ac, const bool includ
   return found;
 }
 
-/** Region-space Y of the small box: right under the scrub area where the playhead label is. */
-static float anim_gizmo2d_docked_box_y(const ARegion *region)
+static void anim_gizmo2d_place_time_box(wmGizmo *gz,
+                                        ARegion *region,
+                                        const Scene *scene,
+                                        const float view_y)
 {
-  const float half = 9.0f * UI_SCALE_FAC;
-  const float gap = 4.0f * UI_SCALE_FAC;
-  return float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - gap - half;
+  float origin[3] = {float(scene->r.cfra), view_y, 0.0f}; /* X stays on the playhead. */
+  gizmo2d_origin_to_region(region, origin);
+
+  /* Keep the box visible when its row is scrolled out of view. */
+  const float margin = 12.0f * UI_SCALE_FAC;
+  origin[1] = clamp_f(origin[1], margin, float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - margin);
+
+  WM_gizmo_set_matrix_location(gz, origin);
+  WM_gizmo_set_scale(gz, 0.3f);
 }
 
 static void gizmo2d_style_time_box(wmGizmo *gz)
@@ -635,6 +646,75 @@ static float gizmo2d_calc_rotation(const bContext *C)
   return 0.0f;
 }
 
+static bool anim_gizmo2d_action_median_y(const bContext *C, float *r_y)
+{
+  ARegion *region = CTX_wm_region(C);
+  bAnimContext ac;
+  if (region == nullptr || !ANIM_animdata_get_context(C, &ac)) {
+    return false;
+  }
+
+  Map<const FCurve *, int> selected_count;
+  {
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_NODUPLIS |
+                                      ANIMFILTER_FCURVESONLY);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+    for (bAnimListElem &ale : anim_data) {
+      const FCurve *fcu = static_cast<const FCurve *>(ale.key_data);
+      if (fcu == nullptr || fcu->bezt == nullptr) {
+        continue;
+      }
+      int count = 0;
+      for (int i = 0; i < fcu->totvert; i++) {
+        count += (fcu->bezt[i].f2 & SELECT) ? 1 : 0;
+      }
+      if (count > 0) {
+        selected_count.add(fcu, count);
+      }
+    }
+    ANIM_animdata_freelist(&anim_data);
+  }
+  if (selected_count.is_empty()) {
+    return false;
+  }
+
+  Vector<float> ys;
+  {
+    ListBaseT<bAnimListElem> rows = {nullptr, nullptr};
+    const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                      ANIMFILTER_LIST_CHANNELS);
+    ANIM_animdata_filter(&ac, &rows, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    float row_top = ANIM_UI_get_first_channel_top(&region->v2d);
+    const float row_step = ANIM_UI_get_channel_step();
+    const float row_height = ANIM_UI_get_channel_height();
+
+    for (bAnimListElem &ale : rows) {
+      if (ale.type == ANIMTYPE_FCURVE) {
+        if (const int *count = selected_count.lookup_ptr(
+                static_cast<const FCurve *>(ale.key_data)))
+        {
+          const float center = row_top - 0.5f * row_height;
+          for (int i = 0; i < *count; i++) {
+            ys.append(center);
+          }
+        }
+      }
+      row_top -= row_step;
+    }
+    ANIM_animdata_freelist(&rows);
+  }
+  if (ys.is_empty()) {
+    return false;
+  }
+
+  const int mid = int(ys.size() / 2);
+  std::nth_element(ys.begin(), ys.begin() + mid, ys.end());
+  *r_y = ys[mid]; /* Snaps to a row center, never between two rows. */
+  return true;
+}
+
 static bool gizmo2d_calc_transform_pivot(const bContext *C,
                                          bool handles_as_knot_selected_only,
                                          float r_pivot[2])
@@ -696,6 +776,12 @@ static bool gizmo2d_calc_transform_pivot(const bContext *C,
         r_pivot[1] = sipo->cursorVal;
       }
     }
+    if (has_select && area->spacetype == SPACE_ACTION) {
+      float median_y;
+      if (anim_gizmo2d_action_median_y(C, &median_y)) {
+        r_pivot[1] = median_y;
+      }
+    }
   }
   else {
     BLI_assert_msg(0, "Unhandled space type!");
@@ -712,11 +798,18 @@ BLI_INLINE void gizmo2d_origin_to_region(ARegion *region, float *r_origin)
 }
 
 /* After gizmo2d_origin_to_region(): */
-static void anim_gizmo2d_place_time_box(wmGizmo *gz, ARegion *region, const Scene *scene)
+static void anim_gizmo2d_place_time_box(wmGizmo *gz,
+                                        ARegion *region,
+                                        const Scene *scene,
+                                        const float view_y)
 {
-  float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f}; /* Whole frame, so it never floats. */
+   float origin[3] = {float(scene->r.cfra), view_y, 0.0f}; /* X stays on the playhead. */
   gizmo2d_origin_to_region(region, origin);
-  origin[1] = anim_gizmo2d_docked_box_y(region);
+
+  /* Keep the box visible when its row is scrolled out of view. */
+  const float margin = 12.0f * UI_SCALE_FAC;
+  origin[1] = clamp_f(origin[1], margin, float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - margin);
+
   WM_gizmo_set_matrix_location(gz, origin);
   WM_gizmo_set_scale(gz, 0.3f);
 }
@@ -965,7 +1058,7 @@ static void gizmo2d_xform_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
 
   if (ggd->time_only && ggd->no_cage) {
-    anim_gizmo2d_place_time_box(ggd->translate_xy[2], region, CTX_data_scene(C));
+    anim_gizmo2d_place_time_box(ggd->translate_xy[2], region, CTX_data_scene(C), ggd->origin[1]);
     return;
   }
 
@@ -1229,7 +1322,7 @@ static void gizmo2d_resize_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup
   GizmoGroup_Resize2D *ggd = static_cast<GizmoGroup_Resize2D *>(gzgroup->customdata);
 
    if (ggd->time_only) {
-    anim_gizmo2d_place_time_box(ggd->gizmo_xy[2], region, CTX_data_scene(C));
+    anim_gizmo2d_place_time_box(ggd->gizmo_xy[2], region, CTX_data_scene(C), ggd->origin[1]);
     return;
   }
   float origin[3] = {UNPACK2(ggd->origin), 0.0f};
