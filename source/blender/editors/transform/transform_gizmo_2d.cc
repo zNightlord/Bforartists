@@ -194,14 +194,18 @@ static float anim_gizmo2d_docked_box_y(const ARegion *region)
   return float(region->winy) - UI_TIME_SCRUB_MARGIN_Y - gap - half;
 }
 
-/* After gizmo2d_origin_to_region(): */
-static void anim_gizmo2d_place_time_box(wmGizmo *gz, ARegion *region, const Scene *scene)
+static void gizmo2d_style_time_box(wmGizmo *gz)
 {
-  float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f}; /* Whole frame, so it never floats. */
-  gizmo2d_origin_to_region(region, origin);
-  origin[1] = anim_gizmo2d_docked_box_y(region);
-  WM_gizmo_set_matrix_location(gz, origin);
-  WM_gizmo_set_scale(gz, 0.3f);
+  float color[4], color_hi[4];
+  ui::theme::get_color_4fv(TH_AXIS_X, color); /* Red, like the X axis. */
+  copy_v4_v4(color_hi, color);
+  color[3] *= 0.8f;
+
+  RNA_property_enum_set(gz->ptr, RNA_struct_find_property(gz->ptr, "icon"), ICON_NONE);
+  RNA_enum_set(gz->ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_BACKDROP);
+  RNA_float_set(gz->ptr, "backdrop_fill_alpha", 0.6f);
+  WM_gizmo_set_color(gz, color);
+  WM_gizmo_set_color_highlight(gz, color_hi);
 }
 
 /* -------------------------------------------------------------------- */
@@ -705,6 +709,16 @@ static bool gizmo2d_calc_transform_pivot(const bContext *C,
 BLI_INLINE void gizmo2d_origin_to_region(ARegion *region, float *r_origin)
 {
   ui::view2d_view_to_region_fl(&region->v2d, r_origin[0], r_origin[1], &r_origin[0], &r_origin[1]);
+}
+
+/* After gizmo2d_origin_to_region(): */
+static void anim_gizmo2d_place_time_box(wmGizmo *gz, ARegion *region, const Scene *scene)
+{
+  float origin[3] = {float(scene->r.cfra), 0.0f, 0.0f}; /* Whole frame, so it never floats. */
+  gizmo2d_origin_to_region(region, origin);
+  origin[1] = anim_gizmo2d_docked_box_y(region);
+  WM_gizmo_set_matrix_location(gz, origin);
+  WM_gizmo_set_scale(gz, 0.3f);
 }
 
 /**
